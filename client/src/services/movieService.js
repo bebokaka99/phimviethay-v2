@@ -119,7 +119,17 @@ const resolveImg = (url) => {
     return url;
 };
 
-const slugifyText = (text = '') => {
+export const cleanStr = (s = '') => {
+    return s
+        .toString()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[^a-z0-9]/g, '');
+};
+
+export const slugifyText = (text = '') => {
     return text
         .toString()
         .toLowerCase()
@@ -182,69 +192,120 @@ export const sanitizeNguonCMovie = (item = {}) => {
     };
 };
 
-// --- LOGIC LỌC TRÙNG VÀ GỘP PHIM HAI NGUỒN ---
-export const getMovieKey = (m) => {
-    if (!m) return '';
-    if (m.tmdb?.id) return `tmdb_${m.tmdb.id}`;
-    if (m.imdb?.id) return `imdb_${m.imdb.id}`;
-    const name = (m.original_name || m.origin_name || m.name || '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '');
-    const y = m.year || '';
-    if (name) return `meta_${name}_${y}`;
-    return `slug_${m.slug || ''}`;
-};
-
+// --- LOGIC LỌC TRÙNG VÀ GỘP PHIM ĐA TẦNG (CHỐNG TRÙNG 100%) ---
 export const mergeMovieLists = (vsmovItems = [], nguoncItems = []) => {
-    const mergedMap = new Map();
+    const mergedList = [];
+    const tmdbMap = new Map();
+    const imdbMap = new Map();
+    const titleMap = new Map();
 
-    // 1. Ưu tiên Vsmov
-    for (const item of vsmovItems) {
-        if (!item || !item.slug) continue;
-        const key = getMovieKey(item);
-        mergedMap.set(key, {
-            ...sanitizeMovie(item),
+    const registerItem = (item) => {
+        mergedList.push(item);
+        if (item.tmdb?.id) {
+            tmdbMap.set(String(item.tmdb.id).trim(), item);
+        }
+        if (item.imdb?.id) {
+            imdbMap.set(String(item.imdb.id).toLowerCase().trim(), item);
+        }
+        const yr = item.year || '';
+        if (item.name) {
+            titleMap.set(`${cleanStr(item.name)}_${yr}`, item);
+        }
+        const origin = item.origin_name || item.original_name;
+        if (origin) {
+            const cleanOrigin = cleanStr(origin);
+            titleMap.set(`${cleanOrigin}_${yr}`, item);
+            if (cleanOrigin.length >= 4) {
+                titleMap.set(`origin_${cleanOrigin}`, item);
+            }
+        }
+    };
+
+    const findExisting = (item) => {
+        // 1. So khớp TMDB ID (chuyển sang string)
+        if (item.tmdb?.id) {
+            const k = String(item.tmdb.id).trim();
+            if (tmdbMap.has(k)) return tmdbMap.get(k);
+        }
+        // 2. So khớp IMDB ID
+        if (item.imdb?.id) {
+            const k = String(item.imdb.id).toLowerCase().trim();
+            if (imdbMap.has(k)) return imdbMap.get(k);
+        }
+        // 3. So khớp Tên + Năm (cả tên chính và tên gốc)
+        const yr = item.year || '';
+        if (item.name) {
+            const k = `${cleanStr(item.name)}_${yr}`;
+            if (titleMap.has(k)) return titleMap.get(k);
+        }
+        const origin = item.original_name || item.origin_name;
+        if (origin) {
+            const cleanOrigin = cleanStr(origin);
+            const k = `${cleanOrigin}_${yr}`;
+            if (titleMap.has(k)) return titleMap.get(k);
+            if (cleanOrigin.length >= 4 && titleMap.has(`origin_${cleanOrigin}`)) {
+                return titleMap.get(`origin_${cleanOrigin}`);
+            }
+        }
+        return null;
+    };
+
+    // 1. Nạp Vsmov trước (ưu tiên Vsmov để dùng JWPlayer sạch)
+    for (const v of vsmovItems) {
+        if (!v || !v.slug) continue;
+        registerItem({
+            ...sanitizeMovie(v),
             source: 'vsmov',
-            primary_slug: item.slug,
-            vsmov_slug: item.slug,
+            primary_slug: v.slug,
+            vsmov_slug: v.slug,
         });
     }
 
-    // 2. Gộp Nguồn C
-    for (const item of nguoncItems) {
-        if (!item || !item.slug) continue;
-        const key = getMovieKey(item);
-        if (mergedMap.has(key)) {
-            const existing = mergedMap.get(key);
-            existing.nguonc_slug = item.slug;
+    // 2. Nạp Nguồn C: kiểm tra trùng đa tầng
+    for (const n of nguoncItems) {
+        if (!n || !n.slug) continue;
+        const existing = findExisting(n);
+        if (existing) {
+            // Đã có phim này -> GỘP DỮ LIỆU, KHÔNG TẠO CARD THỨ HAI
+            existing.nguonc_slug = n.slug;
             existing.has_nguonc = true;
-            if ((!existing.episode_current || existing.episode_current === 'Full') && item.current_episode) {
-                existing.episode_current = item.current_episode;
+            if (n.current_episode && (!existing.episode_current || existing.episode_current === 'Full')) {
+                existing.episode_current = n.current_episode;
             }
         } else {
-            const sanitized = sanitizeNguonCMovie(item);
-            mergedMap.set(key, {
+            // Phim chỉ có bên Nguồn C -> thêm vào danh sách
+            const sanitized = sanitizeNguonCMovie(n);
+            registerItem({
                 ...sanitized,
-                primary_slug: item.slug,
-                nguonc_slug: item.slug,
+                primary_slug: n.slug,
+                nguonc_slug: n.slug,
             });
         }
     }
 
-    return Array.from(mergedMap.values());
+    return mergedList;
 };
 
-const normalizeMergedList = (vRes, nRes, titlePage) => {
+// Chuẩn hóa và tính toán phân trang động khi gộp cả 2 nguồn
+const normalizeMergedList = (vRes, nRes, titlePage, page = 1) => {
     const vItems = (vRes?.items || vRes?.data?.items || []).map(sanitizeMovie);
     const nItems = nRes?.items || [];
     const items = mergeMovieLists(vItems, nItems);
 
-    const pagination = vRes?.pagination || vRes?.data?.params?.pagination || (nRes?.paginate ? {
-        totalItems: nRes.paginate.total_items,
-        totalItemsPerPage: nRes.paginate.items_per_page,
-        currentPage: nRes.paginate.current_page,
-        totalPages: nRes.paginate.total_page
-    } : null);
+    const vTotalPages = vRes?.pagination?.totalPages || vRes?.data?.params?.pagination?.totalPages || 0;
+    const nTotalPages = nRes?.paginate?.total_page || 0;
+    const totalPages = Math.max(vTotalPages, nTotalPages, 1);
+
+    const vTotalItems = vRes?.pagination?.totalItems || vRes?.data?.params?.pagination?.totalItems || 0;
+    const nTotalItems = nRes?.paginate?.total_items || 0;
+    const totalItems = Math.max(vTotalItems, nTotalItems, items.length);
+
+    const pagination = {
+        totalItems,
+        totalItemsPerPage: vRes?.pagination?.totalItemsPerPage || nRes?.paginate?.items_per_page || 24,
+        currentPage: page,
+        totalPages,
+    };
 
     return {
         data: {
@@ -255,53 +316,131 @@ const normalizeMergedList = (vRes, nRes, titlePage) => {
     };
 };
 
-const normalizeList = (resData, titlePage) => {
-    const items = (resData?.items || resData?.data?.items || []).map(sanitizeMovie);
-    const pagination = resData?.pagination || resData?.data?.params?.pagination || null;
-    return {
-        data: {
-            items,
-            titlePage: titlePage || resData?.data?.titlePage || 'Danh sách phim',
-            params: { pagination },
-        },
-    };
-};
-
-const REMAP = {
+// BẢNG ÁNH XẠ TOÀN DIỆN DANH MỤC & THỂ LOẠI GIỮA VSMOV VÀ NGUỒN C
+const VSMOV_REMAP = {
     'danh-sach/hoat-hinh': { type: 'the-loai', slug: 'hoat-hinh' },
     'danh-sach/tv-shows': { type: 'danh-sach', slug: 'phim-bo' },
     'the-loai/tv-shows': { type: 'danh-sach', slug: 'phim-bo' },
     'the-loai/tinh-cam': { type: 'the-loai', slug: 'lang-man' },
 };
 
+const NGUONC_REMAP = {
+    // Thể loại lệch slug
+    'the-loai/vien-tuong': 'the-loai/khoa-hoc-vien-tuong',
+    'the-loai/khoa-hoc-vien-tuong': 'the-loai/khoa-hoc-vien-tuong',
+    'the-loai/hai-huoc': 'the-loai/phim-hai',
+    'the-loai/hai': 'the-loai/phim-hai',
+    'the-loai/phim-hai': 'the-loai/phim-hai',
+    'the-loai/tinh-cam': 'the-loai/tinh-cam',
+    'the-loai/lang-man': 'the-loai/lang-man',
+    'the-loai/hoat-hinh': 'the-loai/hoat-hinh',
+    // Quốc gia lệch slug
+    'quoc-gia/au-my': 'quoc-gia/my',
+    'quoc-gia/my': 'quoc-gia/my',
+    // Danh sách
+    'danh-sach/phim-le': 'danh-sach/phim-le',
+    'danh-sach/phim-bo': 'danh-sach/phim-bo',
+    'danh-sach/tv-shows': 'danh-sach/tv-shows',
+    'danh-sach/hoat-hinh': 'danh-sach/hoat-hinh',
+    'danh-sach/phim-moi-cap-nhat': 'danh-sach/phim-moi-cap-nhat',
+};
+
 // --- CORE SERVICES ---
 
-// 1. Lấy chi tiết phim — Gộp song song Vsmov & Nguồn C
+// 1. Lấy chi tiết phim — Gộp song song Vsmov & Nguồn C + ĐỐI SOÁT CHÉO TMDB ID
 export const getMovieDetail = async (slug) => {
     try {
         const cleanSlug = slug.replace(/^player-/, '');
 
-        // Gọi song song cả Vsmov và Nguồn C trực tiếp từ trình duyệt
+        // Gọi song song cả Vsmov và Nguồn C theo slug ban đầu
         const [vsmovRes, nguoncRes] = await Promise.allSettled([
             client.get(`/phim/${cleanSlug}`),
             nguoncClient.get(`/film/${cleanSlug}`)
         ]);
 
-        const vData = (vsmovRes.status === 'fulfilled' && vsmovRes.value.data?.status) ? vsmovRes.value.data : null;
+        let vData = (vsmovRes.status === 'fulfilled' && vsmovRes.value.data?.status) ? vsmovRes.value.data : null;
         let nMovie = (nguoncRes.status === 'fulfilled' && nguoncRes.value.data?.status === 'success' && nguoncRes.value.data?.movie) ? nguoncRes.value.data.movie : null;
 
-        // Nếu cả hai đều không tìm thấy theo slug trực tiếp, thử tìm Nguồn C bằng search nếu slug có dấu gạch ngang
-        if (!vData && !nMovie) {
-            try {
-                const searchRes = await nguoncClient.get('/films/search', { params: { keyword: cleanSlug.replace(/-/g, ' ') } });
-                const matchedItem = searchRes.data?.items?.[0];
-                if (matchedItem?.slug) {
-                    const detailRes = await nguoncClient.get(`/film/${matchedItem.slug}`);
-                    if (detailRes.data?.status === 'success' && detailRes.data?.movie) {
-                        nMovie = detailRes.data.movie;
+        // --- ĐỐI SOÁT CHÉO THÔNG MINH ---
+        // TH 1: Vsmov có phim, nhưng Nguồn C theo slug bị 404 (ví dụ Vsmov là dao-hai-tac, Nguồn C là one-piece)
+        if (vData?.movie && !nMovie) {
+            const vMovie = vData.movie;
+            const targetTmdb = String(vMovie.tmdb?.id || '').trim();
+            const originSlug = vMovie.origin_name ? slugifyText(vMovie.origin_name) : null;
+
+            // Thử gọi Nguồn C bằng origin_name slug (ví dụ 'One Piece' -> 'one-piece')
+            if (originSlug && originSlug !== cleanSlug) {
+                try {
+                    const slugRes = await nguoncClient.get(`/film/${originSlug}`);
+                    if (slugRes.data?.status === 'success' && slugRes.data?.movie) {
+                        nMovie = slugRes.data.movie;
                     }
-                }
-            } catch { /* Bỏ qua fallback nếu lỗi */ }
+                } catch { /* Bỏ qua */ }
+            }
+
+            // Nếu vẫn chưa tìm ra, tìm kiếm trên Nguồn C bằng tên hoặc tên gốc, khớp theo TMDB ID
+            if (!nMovie) {
+                try {
+                    const kw = vMovie.origin_name || vMovie.name;
+                    const searchRes = await nguoncClient.get('/films/search', { params: { keyword: kw } });
+                    const items = searchRes.data?.items || [];
+                    let matchedSlug = null;
+
+                    for (const it of items) {
+                        const itTmdb = String(it.tmdb?.id || '').trim();
+                        if (targetTmdb && itTmdb && targetTmdb === itTmdb) {
+                            matchedSlug = it.slug;
+                            break;
+                        }
+                    }
+
+                    if (matchedSlug) {
+                        const detailRes = await nguoncClient.get(`/film/${matchedSlug}`);
+                        if (detailRes.data?.status === 'success' && detailRes.data?.movie) {
+                            nMovie = detailRes.data.movie;
+                        }
+                    }
+                } catch { /* Bỏ qua nếu tìm kiếm fallback thất bại */ }
+            }
+        }
+
+        // TH 2: Nguồn C có phim, nhưng Vsmov theo slug bị 404 (ví dụ Nguồn C là one-piece, Vsmov là dao-hai-tac)
+        if (nMovie && !vData?.movie) {
+            const targetTmdb = String(nMovie.tmdb?.id || '').trim();
+            const originSlug = nMovie.original_name ? slugifyText(nMovie.original_name) : null;
+
+            if (originSlug && originSlug !== cleanSlug) {
+                try {
+                    const slugRes = await client.get(`/phim/${originSlug}`);
+                    if (slugRes.data?.status && slugRes.data?.movie) {
+                        vData = slugRes.data;
+                    }
+                } catch { /* Bỏ qua */ }
+            }
+
+            if (!vData?.movie) {
+                try {
+                    const kw = nMovie.name || nMovie.original_name;
+                    const searchRes = await client.get('/tim-kiem', { params: { keyword: kw } });
+                    const items = searchRes.data?.items || searchRes.data?.data?.items || [];
+                    let matchedSlug = null;
+
+                    for (const it of items) {
+                        const itTmdb = String(it.tmdb?.id || '').trim();
+                        if (targetTmdb && itTmdb && targetTmdb === itTmdb) {
+                            matchedSlug = it.slug;
+                            break;
+                        }
+                    }
+
+                    if (matchedSlug) {
+                        const detailRes = await client.get(`/phim/${matchedSlug}`);
+                        if (detailRes.data?.status && detailRes.data?.movie) {
+                            vData = detailRes.data;
+                        }
+                    }
+                } catch { /* Bỏ qua */ }
+            }
         }
 
         if (!vData && !nMovie) {
@@ -311,12 +450,12 @@ export const getMovieDetail = async (slug) => {
         let movieObj = null;
         let episodes = [];
 
-        // 1. Nếu Vsmov có dữ liệu: lấy Vsmov làm nguồn chính
+        // 1. Nếu Vsmov có phim: lấy Vsmov làm nguồn chính (ưu tiên JWPlayer)
         if (vData?.movie) {
             movieObj = sanitizeMovie(vData.movie);
             if (!movieObj.tmdb) movieObj.tmdb = { vote_average: 0, vote_count: 0 };
 
-            // Episodes từ Vsmov
+            // Server từ Vsmov
             episodes = (vData.episodes || []).map((sv) => ({
                 server_name: typeof sv.server_name === 'string'
                     ? sv.server_name.replace(/\s+/g, ' ').trim()
@@ -329,7 +468,7 @@ export const getMovieDetail = async (slug) => {
                 })),
             }));
 
-            // Nếu Nguồn C cũng có phim, gộp các server dự phòng từ Nguồn C vào!
+            // Bổ sung các server dự phòng từ Nguồn C (bao gồm cả server Lồng Tiếng nếu có)
             if (nMovie?.episodes && Array.isArray(nMovie.episodes)) {
                 nMovie.episodes.forEach((nSv, idx) => {
                     const svName = nSv.server_name || `Nguồn C #${idx + 1}`;
@@ -397,29 +536,33 @@ export const getHomeData = async () => {
         const vData = vsmovRes.status === 'fulfilled' ? vsmovRes.value.data : null;
         const nData = nguoncRes.status === 'fulfilled' ? nguoncRes.value.data : null;
 
-        return normalizeMergedList(vData, nData, 'Phim Mới Cập Nhật');
+        return normalizeMergedList(vData, nData, 'Phim Mới Cập Nhật', 1);
     } catch {
         return null;
     }
 };
 
-// 3. Danh sách phim theo slug / thể loại / quốc gia
+// 3. Danh sách phim theo slug / thể loại / quốc gia — Ánh xạ toàn diện mọi tab
 export const getMoviesBySlug = async (slug, page = 1, type = 'danh-sach', filterParams = {}) => {
     try {
-        const remapped = REMAP[`${type}/${slug}`];
-        const finalType = remapped?.type || type;
-        const finalSlug = remapped?.slug || slug;
-        const url = `/${finalType}/${finalSlug}`;
+        const key = `${type}/${slug}`;
+        const remappedVsmov = VSMOV_REMAP[key];
+        const finalVsmovType = remappedVsmov?.type || type;
+        const finalVsmovSlug = remappedVsmov?.slug || slug;
+        const vsmovUrl = `/${finalVsmovType}/${finalVsmovSlug}`;
+
+        const nguoncPath = NGUONC_REMAP[key] || `${type}/${slug}`;
+        const nguoncUrl = `/films/${nguoncPath}`;
 
         const [vsmovRes, nguoncRes] = await Promise.allSettled([
-            client.get(url, { params: { page, ...filterParams } }),
-            nguoncClient.get(`/films/${finalType}/${finalSlug}`, { params: { page } })
+            client.get(vsmovUrl, { params: { page, ...filterParams } }),
+            nguoncClient.get(nguoncUrl, { params: { page } })
         ]);
 
         const vData = vsmovRes.status === 'fulfilled' ? vsmovRes.value.data : null;
         const nData = nguoncRes.status === 'fulfilled' ? nguoncRes.value.data : null;
 
-        return normalizeMergedList(vData, nData);
+        return normalizeMergedList(vData, nData, null, page);
     } catch {
         return null;
     }
@@ -460,7 +603,7 @@ export const searchMovies = async (keyword, page = 1) => {
         const vData = vsmovRes.status === 'fulfilled' ? vsmovRes.value.data : null;
         const nData = nguoncRes.status === 'fulfilled' ? nguoncRes.value.data : null;
 
-        return normalizeMergedList(vData, nData, `Tìm kiếm: ${keyword}`);
+        return normalizeMergedList(vData, nData, `Tìm kiếm: ${keyword}`, page);
     } catch {
         return null;
     }
