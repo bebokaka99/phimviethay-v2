@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { 
     FaPlay, FaClock, FaGlobe, FaStar, FaShareAlt, 
     FaHeart, FaChevronDown, FaChevronLeft, FaChevronRight, 
-    FaYoutube, FaHistory, FaList, FaPlayCircle
+    FaYoutube, FaHistory, FaList, FaPlayCircle,
+    FaSortAmountDown, FaSortAmountUp, FaSearch
 } from 'react-icons/fa';
 
 import MovieRow from '../components/movies/MovieRow';
@@ -107,8 +108,13 @@ const MovieDetail = () => {
     const [isFavorite, setIsFavorite] = useState(false);
     const [showPlaylistModal, setShowPlaylistModal] = useState(false);
     const [continueEp, setContinueEp] = useState(null);
-    // Lazy: so tap dang hien theo tung server (mac dinh 100/server)
-    const [epShown, setEpShown] = useState({});
+    // Danh sách tập: chọn server, sắp xếp, tìm tập, tự động tải khi cuộn (infinite scroll)
+    const [selectedServer, setSelectedServer] = useState(0);
+    const [epSort, setEpSort] = useState('asc');
+    const [epQuery, setEpQuery] = useState('');
+    const [epVisibleCount, setEpVisibleCount] = useState(EP_PAGE);
+    const epSentinelRef = useRef(null);
+
     const [gallerySectionRef, galleryVisible] = useOnScreen(LAZY_OPTS);
     const [commentSectionRef, commentsVisible] = useOnScreen(LAZY_OPTS);
     const [relatedSectionRef, relatedVisible] = useOnScreen(LAZY_OPTS);
@@ -150,7 +156,9 @@ const MovieDetail = () => {
             setRelatedMovies([]);
             setGallery([]);
             setContinueEp(null);
-            setEpShown({});
+            setSelectedServer(0);
+            setEpVisibleCount(EP_PAGE);
+            setEpQuery('');
             setGalleryLoaded(false);
             setRelatedLoaded(false);
 
@@ -214,6 +222,40 @@ const MovieDetail = () => {
             }
         }).catch(() => {});
     }, [relatedVisible, movie, relatedLoaded]);
+
+    // Xử lý danh sách tập cho server đang chọn (Sắp xếp, tìm tập, cuộn tới đâu nạp tới đó)
+    const activeServer = episodes[selectedServer] || episodes[0];
+    const serverEps = useMemo(() => {
+        if (!activeServer?.server_data) return [];
+        let list = [...activeServer.server_data];
+        if (epQuery.trim()) {
+            const q = epQuery.trim().toLowerCase();
+            list = list.filter(e => String(e.name).toLowerCase().includes(q) || e.slug.includes(q));
+        }
+        list.sort((a, b) => {
+            const numA = parseInt(String(a.name || '').match(/\d+/)?.[0] || '0', 10);
+            const numB = parseInt(String(b.name || '').match(/\d+/)?.[0] || '0', 10);
+            if (numA && numB && numA !== numB) return epSort === 'asc' ? numA - numB : numB - numA;
+            const cmp = String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+            return epSort === 'asc' ? cmp : -cmp;
+        });
+        return list;
+    }, [activeServer, epSort, epQuery]);
+
+    const visibleEpisodes = serverEps.slice(0, epVisibleCount);
+    const hasMoreEpisodes = epVisibleCount < serverEps.length;
+
+    // Tự động nạp thêm tập khi cuộn tới cuối (Infinite Scroll)
+    useEffect(() => {
+        if (!epSentinelRef.current || !hasMoreEpisodes) return;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0].isIntersecting) {
+                setEpVisibleCount(prev => prev + EP_PAGE);
+            }
+        }, { rootMargin: '300px' });
+        observer.observe(epSentinelRef.current);
+        return () => observer.disconnect();
+    }, [hasMoreEpisodes, selectedServer, epSort, epQuery]);
 
     // Handlers (Giữ nguyên)
     const showToast = (msg) => setToastMsg(msg);
@@ -407,45 +449,85 @@ const MovieDetail = () => {
 
                 {/* EPISODES */}
                 <div id="episodes-section" className="mt-12 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-6 md:p-8 shadow-2xl">
-                    <h3 className="text-lg font-bold mb-6 flex items-center gap-2 text-white border-b border-white/10 pb-4">
-                        <FaListIcon className="text-[var(--accent)]" /> Danh sách tập phim
-                    </h3>
-                    
-                    {episodes.length > 0 ? (
-                        episodes.map((server, idx) => {
-                            const shown = epShown[idx] || EP_PAGE;
-                            const visibleEps = server.server_data.slice(0, shown);
-                            const remaining = server.server_data.length - shown;
-                            return (
-                            <div key={idx} className="mb-8 last:mb-0">
-                                <h4 className="text-gray-400 font-bold uppercase text-xs mb-4 flex items-center gap-2 bg-black/20 w-fit px-3 py-1 rounded-full">
-                                    <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> {server.server_name}
-                                </h4>
-                                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2.5">
-                                    {visibleEps.map((ep) => (
-                                        <button 
-                                            key={ep.slug} 
-                                            className="bg-[#1a1a1a] hover:bg-[var(--accent)] text-gray-300 hover:text-white py-2 px-2 rounded-lg font-medium text-xs transition-all border border-white/5 hover:border-[var(--accent)] shadow-sm truncate active:scale-95" 
-                                            onClick={() => navigate(`/xem-phim/${movie.slug}?tap=${ep.slug}`)}
-                                        >
-                                            {ep.name}
-                                        </button>
-                                    ))}
-                                </div>
-                                {remaining > 0 && (
-                                    <button
-                                        onClick={() => setEpShown(prev => ({ ...prev, [idx]: shown + EP_PAGE }))}
-                                        className="mt-4 w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold text-gray-300 hover:text-white transition"
-                                    >
-                                        Hiển thị thêm ({remaining} tập còn lại)
-                                    </button>
-                                )}
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4 mb-6">
+                        <h3 className="text-lg font-bold flex items-center gap-2 text-white">
+                            <FaListIcon className="text-[var(--accent)]" /> Danh sách tập phim
+                        </h3>
+                        {activeServer && (
+                            <span className="text-xs text-gray-400 bg-white/5 border border-white/10 px-3 py-1 rounded-full">
+                                {serverEps.length} tập • Đang hiện {visibleEpisodes.length} tập
+                            </span>
+                        )}
+                    </div>
+
+                    {/* Server Tabs */}
+                    {episodes.length > 1 && (
+                        <div className="flex flex-wrap gap-2 mb-6 p-1.5 bg-black/40 rounded-xl border border-white/10 w-fit">
+                            {episodes.map((server, idx) => (
+                                <button
+                                    key={idx}
+                                    onClick={() => { setSelectedServer(idx); setEpVisibleCount(EP_PAGE); }}
+                                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                        selectedServer === idx
+                                            ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-lg'
+                                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                                    }`}
+                                >
+                                    {server.server_name} ({server.server_data.length} tập)
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Điều khiển sắp xếp & Tìm kiếm tập */}
+                    {activeServer?.server_data?.length > 1 && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 bg-black/20 p-3 rounded-xl border border-white/5">
+                            <button
+                                onClick={() => setEpSort(epSort === 'asc' ? 'desc' : 'asc')}
+                                title={epSort === 'asc' ? 'Đang xếp 1 → N, bấm để đảo N → 1' : 'Đang xếp N → 1, bấm để đảo 1 → N'}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-200 hover:text-white transition"
+                            >
+                                {epSort === 'asc' ? <><FaSortAmountUp className="text-[var(--accent)]" /> 1 → N</> : <><FaSortAmountDown className="text-[var(--accent)]" /> N → 1</>}
+                            </button>
+
+                            <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+                                <input
+                                    type="text"
+                                    value={epQuery}
+                                    onChange={(e) => { setEpQuery(e.target.value); setEpVisibleCount(EP_PAGE); }}
+                                    placeholder="Tìm tập (VD: 1080)..."
+                                    className="w-full bg-black/40 border border-white/10 rounded-lg pl-3 pr-8 py-2 text-xs text-white placeholder-gray-500 outline-none focus:border-[var(--accent)]"
+                                />
+                                <FaSearch className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs pointer-events-none" />
                             </div>
-                            );
-                        })
+                        </div>
+                    )}
+                    
+                    {visibleEpisodes.length > 0 ? (
+                        <div>
+                            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2.5">
+                                {visibleEpisodes.map((ep) => (
+                                    <button 
+                                        key={ep.slug} 
+                                        className="bg-[#1a1a1a] hover:bg-[var(--accent)] text-gray-300 hover:text-white py-2 px-2 rounded-lg font-medium text-xs transition-all border border-white/5 hover:border-[var(--accent)] shadow-sm truncate active:scale-95" 
+                                        onClick={() => navigate(`/xem-phim/${movie.slug}?tap=${ep.slug}`)}
+                                    >
+                                        Tập {ep.name}
+                                    </button>
+                                ))}
+                            </div>
+                            
+                            {/* Sentinel: Tự động tải thêm khi cuộn tới đây (Lướt tới đâu load tới đó) */}
+                            {hasMoreEpisodes && (
+                                <div ref={epSentinelRef} className="py-6 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+                                    <span className="inline-block w-4 h-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></span>
+                                    <span>Đang cuộn tải thêm các tập tiếp theo...</span>
+                                </div>
+                            )}
+                        </div>
                     ) : (
                         <div className="text-center py-8 text-gray-500 border-2 border-dashed border-white/10 rounded-xl">
-                            <p className="text-sm">Chưa có tập phim nào.</p>
+                            <p className="text-sm">Không tìm thấy tập phim phù hợp.</p>
                         </div>
                     )}
                 </div>

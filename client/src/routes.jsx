@@ -13,6 +13,7 @@ const WatchMovie = lazy(() => import("./pages/WatchMovie"));
 const SearchPage = lazy(() => import("./pages/SearchPage"));
 const Catalog = lazy(() => import("./pages/Catalog"));
 const About = lazy(() => import("./pages/About"));
+const Forum = lazy(() => import("./pages/Forum"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Auth & User
@@ -78,6 +79,9 @@ export const router = createBrowserRouter([
       // Watch Party
       { path: "/watch-party", element: Load(WatchPartyLobby) },
       { path: "/watch-party/:roomId", element: Load(WatchParty) },
+
+      // Diễn đàn Đánh giá phim
+      { path: "/dien-dan", element: Load(Forum) },
       
       // Catalog & Search
       { path: "/tim-kiem", element: Load(SearchPage) },

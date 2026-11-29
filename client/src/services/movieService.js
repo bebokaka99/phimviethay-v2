@@ -158,6 +158,17 @@ const extractNguonCGroups = (categoryObj) => {
     return { categories, countries };
 };
 
+export const sortEpisodesNaturally = (epList = []) => {
+    return [...epList].sort((a, b) => {
+        const strA = String(a?.name ?? '').trim();
+        const strB = String(b?.name ?? '').trim();
+        const numA = parseInt(strA.match(/\d+/)?.[0] || '0', 10);
+        const numB = parseInt(strB.match(/\d+/)?.[0] || '0', 10);
+        if (numA && numB && numA !== numB) return numA - numB;
+        return strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' });
+    });
+};
+
 export const sanitizeMovie = (m = {}) => ({
     ...m,
     poster_url: typeof m.poster_url === 'string' && m.poster_url
@@ -460,12 +471,12 @@ export const getMovieDetail = async (slug) => {
                 server_name: typeof sv.server_name === 'string'
                     ? sv.server_name.replace(/\s+/g, ' ').trim()
                     : (sv.server_name || 'Vietsub #1'),
-                server_data: (sv.server_data || []).map((ep) => ({
+                server_data: sortEpisodesNaturally((sv.server_data || []).map((ep) => ({
                     ...ep,
                     link_m3u8: ep.link_m3u8 || null,
                     is_nguonc: false,
                     source: 'vsmov',
-                })),
+                }))),
             }));
 
             // Bổ sung các server dự phòng từ Nguồn C (bao gồm cả server Lồng Tiếng nếu có)
@@ -478,7 +489,7 @@ export const getMovieDetail = async (slug) => {
 
                     episodes.push({
                         server_name: customName,
-                        server_data: (nSv.items || []).map((ep) => ({
+                        server_data: sortEpisodesNaturally((nSv.items || []).map((ep) => ({
                             name: String(ep.name),
                             slug: ep.slug || `tap-${ep.name}`,
                             filename: ep.name,
@@ -486,7 +497,7 @@ export const getMovieDetail = async (slug) => {
                             link_m3u8: null,
                             is_nguonc: true,
                             source: 'nguonc',
-                        })),
+                        }))),
                     });
                 });
             }
@@ -497,7 +508,7 @@ export const getMovieDetail = async (slug) => {
 
             episodes = (nMovie.episodes || []).map((nSv, idx) => ({
                 server_name: nSv.server_name ? `${nSv.server_name} (Nguồn C)` : `Nguồn C #${idx + 1}`,
-                server_data: (nSv.items || []).map((ep) => ({
+                server_data: sortEpisodesNaturally((nSv.items || []).map((ep) => ({
                     name: String(ep.name),
                     slug: ep.slug || `tap-${ep.name}`,
                     filename: ep.name,
@@ -505,7 +516,7 @@ export const getMovieDetail = async (slug) => {
                     link_m3u8: null,
                     is_nguonc: true,
                     source: 'nguonc',
-                })),
+                }))),
             }));
         }
 

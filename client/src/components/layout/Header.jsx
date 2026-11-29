@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link, NavLink, useLocation } from 'react-router-dom'; 
-import { FaSearch, FaChevronDown, FaTimes, FaSpinner, FaBars, FaList, FaHistory, FaUser, FaHeart, FaSignOutAlt, FaCog, FaFilm, FaChartBar, FaGlobeAsia, FaLayerGroup } from 'react-icons/fa';
+import { FaSearch, FaChevronDown, FaTimes, FaSpinner, FaBars, FaList, FaHistory, FaUser, FaHeart, FaSignOutAlt, FaCog, FaFilm, FaChartBar, FaGlobeAsia, FaLayerGroup, FaComments } from 'react-icons/fa';
 import { getMenuData, searchMovies } from '../../services/movieService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { getRoleLabel } from '../../utils/roleLabel';
@@ -380,6 +380,16 @@ const Header = () => {
                                 </div>
                             </li>
                             <li>
+                                <NavLink to="/dien-dan" className={({ isActive }) => `px-3 py-2 flex items-center gap-1.5 rounded-lg transition-all relative ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
+                                    {({ isActive }) => (
+                                        <>
+                                            <FaComments className="text-xs text-[var(--accent)]" /> <span>Diễn đàn</span>
+                                            <span className={underlineClass(isActive)} />
+                                        </>
+                                    )}
+                                </NavLink>
+                            </li>
+                            <li>
                                 <NavLink to="/watch-party" className={({ isActive }) => `ml-2 px-4 py-2 flex items-center gap-2 rounded-full border transition-all ${isActive ? 'border-red-500/60 bg-red-500/10 text-white' : 'border-white/15 bg-transparent text-gray-300 hover:text-white hover:border-white/30'}`}>
                                     <FaFilm className="text-xs" /> <span className="font-bold tracking-wide">Rạp Phim</span>
                                 </NavLink>
@@ -492,6 +502,7 @@ const Header = () => {
                     </form>
                     {user && (<div className="grid grid-cols-3 gap-2 mb-4 pb-4 border-b border-white/5"><Link to="/tu-phim" className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition"><FaHeart className="text-red-500 text-lg"/> <span className="text-[10px] font-bold text-gray-300">Yêu thích</span></Link><Link to="/lich-su" className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition"><FaHistory className="text-blue-400 text-lg"/> <span className="text-[10px] font-bold text-gray-300">Lịch sử</span></Link><Link to="/ho-so" className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition"><FaCog className="text-gray-400 text-lg"/> <span className="text-[10px] font-bold text-gray-300">Cài đặt</span></Link></div>)}
                     <Link to="/" className="flex items-center gap-3 py-3 px-4 rounded-lg bg-white/5 text-white font-bold border-l-4 border-red-600"><span className="w-5"><FaFilm/></span> Trang Chủ</Link>
+                    <Link to="/dien-dan" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-3 py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><span className="w-5"><FaComments className="text-amber-400"/></span> Diễn Đàn Đánh Giá</Link>
                     <Link to="/watch-party" className="flex items-center gap-3 py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><span className="w-5"><FaFilm className="text-purple-500"/></span> Rạp Phim Online</Link>
                     <div className="py-2"><button onClick={() => toggleMobileSubmenu('danh-sach')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaList/></span> Danh Sách</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'danh-sach' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'danh-sach' ? 'max-h-[500px]' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{LIST_ITEMS.map(item => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block">{item.name}</Link>))}</div></div></div>
                     <div className="py-2"><button onClick={() => toggleMobileSubmenu('the-loai')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaLayerGroup/></span> Thể Loại</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'the-loai' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'the-loai' ? 'max-h-[60vh] overflow-y-auto custom-scrollbar' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{visibleGenres.map(item => (<Link key={item._id} to={`/the-loai/${item.slug}`} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block truncate">{item.name}</Link>))}</div></div></div>
