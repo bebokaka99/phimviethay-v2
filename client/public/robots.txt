@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /ho-so
+Disallow: /tu-phim
+Disallow: /lich-su
+
+Sitemap: https://phimviethay.pages.dev/sitemap.xml

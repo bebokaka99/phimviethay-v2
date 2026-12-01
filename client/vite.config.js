@@ -7,8 +7,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate', 
-      includeAssets: ['favicon.svg', 'robots.txt'], 
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.ico', 'logo.png', 'og-cover.png', 'robots.txt'],
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+      },
       manifest: {
         name: 'PhimVietHay - Xem Phim HD',
         short_name: 'PhimVietHay',
