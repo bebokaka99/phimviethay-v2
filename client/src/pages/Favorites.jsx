@@ -8,6 +8,7 @@ import {
 } from 'react-icons/fa';
 
 import MovieCard from '../components/movies/MovieCard';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { getFavorites, getCurrentUser, toggleFavorite } from '../services/authService';
 import { 
     getPlaylists, 
@@ -48,6 +49,7 @@ const Favorites = () => {
 
     // Modal tạo / sửa playlist
     const [showModal, setShowModal] = useState(false);
+    useLockBodyScroll(showModal);
     const [isEditing, setIsEditing] = useState(false);
     const [modalData, setModalData] = useState({ id: null, title: '', description: '', is_public: true, icon: '🎬' });
     const [modalSubmitting, setModalSubmitting] = useState(false);
@@ -81,7 +83,8 @@ const Favorites = () => {
                     thumb_url: item.movie_thumb,
                     quality: item.movie_quality || 'HD',
                     year: item.movie_year || '2024',
-                    episode_current: item.episode_current || 'Full',
+                    episode_current: item.episode_current || null,
+                    refreshEpisode: true,
                     vote_average: item.vote_average ? parseFloat(item.vote_average) : 0,
                     origin_name: 'Đã lưu',
                 }));
@@ -95,7 +98,8 @@ const Favorites = () => {
                     thumb_url: item.movie_thumb,
                     quality: item.movie_quality || 'HD',
                     year: item.movie_year || '2024',
-                    episode_current: item.episode_current || 'Full',
+                    episode_current: item.episode_current || null,
+                    refreshEpisode: true,
                     vote_average: item.vote_average ? parseFloat(item.vote_average) : 0,
                     origin_name: 'Đã lưu',
                 }));
@@ -365,9 +369,9 @@ const Favorites = () => {
 
             {/* Modal Tạo / Sửa Playlist */}
             {showModal && (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-                    <div className="bg-[#0f172a] w-full max-w-md rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col relative text-white">
-                        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in overscroll-contain">
+                    <div className="bg-[#0f172a] w-full max-w-md max-h-[90dvh] rounded-t-3xl sm:rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col relative text-white">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
                             <h3 className="font-black text-sm tracking-wide">
                                 {isEditing ? 'Chỉnh Sửa Danh Sách' : 'Tạo Danh Sách Mới'}
                             </h3>
@@ -379,7 +383,7 @@ const Favorites = () => {
                             </button>
                         </div>
 
-                        <form onSubmit={handleSavePlaylistModal} className="p-6 space-y-4">
+                        <form onSubmit={handleSavePlaylistModal} className="p-6 space-y-4 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar flex-1 min-h-0">
                             <div>
                                 <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Tên danh sách</label>
                                 <input 

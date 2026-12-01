@@ -55,8 +55,13 @@ const MovieCard = memo(({ movie }) => {
     const [realEpisode, setRealEpisode] = useState(movie.episode_current || movie.episode_name || null);
 
     useEffect(() => {
-        if (movie.episode_current || movie.episode_name) {
-            setRealEpisode(movie.episode_current || movie.episode_name);
+        const initialEp = movie.episode_current || movie.episode_name || null;
+        if (initialEp) {
+            setRealEpisode(initialEp);
+        }
+
+        // Ở Profile / Tủ phim, dữ liệu DB chỉ là ảnh chụp cũ lúc lưu -> luôn fetch ngầm số tập mới nhất từ API
+        if (initialEp && !movie.refreshEpisode) {
             return;
         }
 
@@ -67,7 +72,7 @@ const MovieCard = memo(({ movie }) => {
         return () => {
             if (unsubscribe) unsubscribe();
         };
-    }, [movie.slug, movie.episode_current, movie.episode_name]);
+    }, [movie.slug, movie.episode_current, movie.episode_name, movie.refreshEpisode]);
 
     const displayEpisode = realEpisode 
         || (movie.tmdb?.type === 'tv' 

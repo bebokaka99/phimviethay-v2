@@ -21,12 +21,16 @@ const ALLOWED_THEME_KEYS = [
     'preset',
     'accent',
     'radius',
+    'buttonShape',
     'fontSize',
     'density',
     'hiddenRows',
+    'customRows',
     'animations',
     'glass',
     'progressBar',
+    'bgImage',
+    'bgDim',
 ];
 
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -61,13 +65,39 @@ function validateTheme(theme) {
         clean.accent = theme.accent;
     }
 
-    for (const key of ['radius', 'fontSize', 'density', 'progressBar']) {
+    for (const key of ['radius', 'buttonShape', 'fontSize', 'density', 'progressBar']) {
         if (theme[key] !== undefined) {
             if (typeof theme[key] !== 'string' || theme[key].trim() === '') {
                 return { valid: false, error: `${key} phải là chuỗi không rỗng.`, theme: null };
             }
             clean[key] = theme[key];
         }
+    }
+
+    if (theme.bgImage !== undefined) {
+        if (typeof theme.bgImage !== 'string' || theme.bgImage.length > 2000) {
+            return { valid: false, error: 'bgImage phải là URL hợp lệ dưới 2000 ký tự.', theme: null };
+        }
+        const trimmed = theme.bgImage.trim();
+        if (trimmed && !/^(https?:\/\/|\/)/i.test(trimmed)) {
+            return { valid: false, error: 'bgImage phải bắt đầu bằng http:// hoặc https://.', theme: null };
+        }
+        clean.bgImage = trimmed;
+    }
+
+    if (theme.bgDim !== undefined) {
+        const num = Number(theme.bgDim);
+        if (Number.isNaN(num) || num < 20 || num > 95) {
+            return { valid: false, error: 'bgDim phải là số từ 20 đến 95.', theme: null };
+        }
+        clean.bgDim = Math.round(num);
+    }
+
+    if (theme.customRows !== undefined) {
+        if (theme.customRows !== null && !Array.isArray(theme.customRows)) {
+            return { valid: false, error: 'customRows phải là mảng hoặc null.', theme: null };
+        }
+        clean.customRows = theme.customRows;
     }
 
     if (theme.hiddenRows !== undefined) {

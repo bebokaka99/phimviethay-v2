@@ -12,6 +12,7 @@ import UserAvatar from '../components/common/UserAvatar';
 import CommentSection from '../components/comments/CommentSection';
 import MovieCard from '../components/movies/MovieCard';
 import { SECTION_THEMES } from '../components/movies/MovieRow';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { calculateLevel } from '../utils/levelUtils';
 import { getRoleLabel } from '../utils/roleLabel';
 import { getCurrentUser, getMe, getWatchHistory } from '../services/authService';
@@ -83,6 +84,7 @@ const Forum = () => {
 
     // Modal state
     const [showModal, setShowModal] = useState(false);
+    useLockBodyScroll(showModal);
     const [submitting, setSubmitting] = useState(false);
     const [toastMsg, setToastMsg] = useState('');
 
@@ -527,7 +529,7 @@ const Forum = () => {
                     </aside>
 
                     {/* === CỘT GIỮA: BẢNG TIN CHÍNH (FACEBOOK FEED) === */}
-                    <main className="lg:col-span-6 space-y-5">
+                    <main className="lg:col-span-6 min-w-0 space-y-5">
                         {/* Bộ lọc nhanh trên Mobile */}
                         <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
                             <button
@@ -571,24 +573,24 @@ const Forum = () => {
                                         : 'Bạn vừa xem phim gì? Đăng nhập để chia sẻ cảm nghĩ...'}
                                 </button>
                             </div>
-                            <div className="grid grid-cols-3 gap-2 pt-3">
+                            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-3">
                                 <button
                                     onClick={() => openComposerModal()}
-                                    className="flex items-center justify-center gap-2 py-2 rounded-xl hover:bg-white/5 text-xs font-bold text-gray-300 hover:text-white transition"
+                                    className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 px-1 rounded-xl hover:bg-white/5 text-[11px] sm:text-xs font-bold text-gray-300 hover:text-white transition whitespace-nowrap"
                                 >
-                                    <FaFilm className="text-red-400 text-sm" /> Chọn phim
+                                    <FaFilm className="text-red-400 text-sm shrink-0" /> Chọn phim
                                 </button>
                                 <button
                                     onClick={() => openComposerModal()}
-                                    className="flex items-center justify-center gap-2 py-2 rounded-xl hover:bg-white/5 text-xs font-bold text-gray-300 hover:text-white transition"
+                                    className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 px-1 rounded-xl hover:bg-white/5 text-[11px] sm:text-xs font-bold text-gray-300 hover:text-white transition whitespace-nowrap"
                                 >
-                                    <FaStar className="text-yellow-400 text-sm" /> Chấm điểm
+                                    <FaStar className="text-yellow-400 text-sm shrink-0" /> Chấm điểm
                                 </button>
                                 <button
                                     onClick={() => openComposerModal({ openFeeling: true })}
-                                    className="flex items-center justify-center gap-2 py-2 rounded-xl hover:bg-white/5 text-xs font-bold text-gray-300 hover:text-white transition"
+                                    className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 px-1 rounded-xl hover:bg-white/5 text-[11px] sm:text-xs font-bold text-gray-300 hover:text-white transition whitespace-nowrap"
                                 >
-                                    <FaSmile className="text-amber-400 text-sm" /> Cảm xúc / Icon
+                                    <FaSmile className="text-amber-400 text-sm shrink-0" /> Cảm xúc
                                 </button>
                             </div>
                         </div>
@@ -795,7 +797,7 @@ const Forum = () => {
 
                         {/* PHÂN TRANG */}
                         {totalPages > 1 && (
-                            <div className="flex items-center justify-center gap-2 pt-4">
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-4">
                                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                                     <button
                                         key={p}
@@ -814,7 +816,7 @@ const Forum = () => {
                     </main>
 
                     {/* === CỘT PHẢI: TOP BXH EXP + PHIM BÀN LUẬN + PHIM ĐỀ XUẤT === */}
-                    <aside className="lg:col-span-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
+                    <aside className="lg:col-span-3 min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
                         {/* 1. BẢNG XẾP HẠNG MỌT PHIM (TOP EXP) */}
                         <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
                             <h3 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2 mb-3">
@@ -947,11 +949,18 @@ const Forum = () => {
 
             {/* MODAL ĐĂNG BÀI KIỂU FACEBOOK (KHÔNG TIÊU ĐỀ, CÓ CHỌN CẢM XÚC & ICON) */}
             {showModal && (
-                <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
-                    <div className="bg-[var(--surface,#141a26)] border border-white/15 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                <div
+                    onClick={() => { setShowModal(false); setFormError(''); }}
+                    className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in overscroll-contain"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-[var(--surface,#141a26)] border border-white/15 rounded-t-3xl sm:rounded-3xl max-w-xl w-full max-h-[90dvh] shadow-2xl relative flex flex-col overflow-hidden"
+                    >
+                        <div className="flex items-center justify-between border-b border-white/10 px-5 sm:px-6 pt-5 pb-3 shrink-0">
                             <h2 className="text-base sm:text-lg font-extrabold text-white">Tạo bài viết cộng đồng</h2>
                             <button
+                                type="button"
                                 onClick={() => { setShowModal(false); setFormError(''); }}
                                 className="text-gray-400 hover:text-white p-2 rounded-full bg-white/5 hover:bg-white/10 transition"
                             >
@@ -959,6 +968,7 @@ const Forum = () => {
                             </button>
                         </div>
 
+                        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar px-5 sm:px-6 py-4">
                         {/* Preview tác giả + cảm xúc giống Facebook */}
                         {currentUser && (
                             <div className="flex items-center gap-3 mb-4">
@@ -1194,6 +1204,7 @@ const Forum = () => {
                                 {submitting ? <FaSpinner className="animate-spin" /> : 'Đăng Bài Lên Cộng Đồng'}
                             </button>
                         </form>
+                        </div>
                     </div>
                 </div>
             )}

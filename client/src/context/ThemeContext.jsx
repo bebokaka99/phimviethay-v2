@@ -46,6 +46,8 @@ export const DEFAULT_THEME = Object.freeze({
     animations: true,
     glass: true,
     progressBar: 'accent',  // accent | crimson | cyberpunk | emerald | gold
+    bgImage: '',            // URL hình nền chính toàn trang
+    bgDim: 75,              // Độ tối lớp phủ trên hình nền (25 - 95%)
 });
 
 // 6 preset tối: accent + background + surface + text trắng + textMuted + border.
@@ -232,6 +234,21 @@ export function applyTheme(resolved) {
     el.setAttribute('data-density', resolved.density === 'compact' ? 'compact' : 'comfortable');
     el.setAttribute('data-animations', resolved.animations === false ? 'off' : 'on');
     el.setAttribute('data-glass', resolved.glass === false ? 'off' : 'on');
+
+    // Hình nền chính tùy chỉnh của trang (upload Cloudinary hoặc URL)
+    if (document.body) {
+        const bgImg = typeof resolved.bgImage === 'string' ? resolved.bgImage.trim() : '';
+        if (bgImg && /^(https?:\/\/|\/|data:image\/)/i.test(bgImg)) {
+            const dimVal = Number(resolved.bgDim ?? 75);
+            const dim = Math.min(0.95, Math.max(0.2, (Number.isNaN(dimVal) ? 75 : dimVal) / 100));
+            const safeUrl = bgImg.replace(/"/g, '%22');
+            document.body.style.backgroundImage = `linear-gradient(rgba(10, 14, 23, ${dim}), rgba(10, 14, 23, ${Math.min(0.98, dim + 0.08)})), url("${safeUrl}")`;
+            document.body.style.backgroundPosition = 'center center';
+        } else {
+            document.body.style.backgroundImage = '';
+            document.body.style.backgroundPosition = '';
+        }
+    }
 }
 
 function readLocalTheme() {

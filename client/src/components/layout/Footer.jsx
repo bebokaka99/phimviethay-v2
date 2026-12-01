@@ -1,13 +1,27 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import Logo from '../common/Logo';
-import { FaFacebook, FaTwitter, FaInstagram, FaYoutube, FaHeart } from 'react-icons/fa';
+import { FaFacebook, FaTwitter, FaInstagram, FaYoutube } from 'react-icons/fa';
+
+const FEATURED_GENRES = [
+  { name: 'Hành Động', slug: 'hanh-dong' },
+  { name: 'Hoạt Hình', slug: 'hoat-hinh' },
+  { name: 'Kinh Dị', slug: 'kinh-di' },
+  { name: 'Lãng Mạn', slug: 'lang-man' },
+  { name: 'Hài', slug: 'hai' },
+  { name: 'Cổ Trang', slug: 'co-trang' },
+  { name: 'Viễn Tưởng', slug: 'khoa-hoc-vien-tuong' },
+  { name: 'Tâm Lý', slug: 'tam-ly' },
+  { name: 'Học Đường', slug: 'hoc-duong' },
+  { name: 'Hình Sự', slug: 'hinh-su' },
+  { name: 'Bí Ẩn', slug: 'bi-an' },
+  { name: 'Phiêu Lưu', slug: 'phieu-luu' },
+];
 
 const Footer = () => {
   return (
-    // Nền trong suốt với gradient rất nhẹ từ dưới lên
     <footer className="relative mt-20 border-t border-white/5 pt-16 pb-8 text-gray-400 text-sm font-sans">
-      {/* Background Glow */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-[#0a0e17] to-transparent -z-10 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-transparent -z-10 pointer-events-none" />
 
       <div className="container mx-auto px-4 md:px-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 lg:gap-16 mb-12">
@@ -32,11 +46,11 @@ const Footer = () => {
             <div>
                 <h3 className="text-white font-bold uppercase text-xs tracking-widest mb-6 relative inline-block after:content-[''] after:absolute after:-bottom-2 after:left-0 after:w-8 after:h-0.5 after:bg-[var(--accent)]">Khám phá</h3>
                 <ul className="space-y-3 text-xs font-medium">
-                    <li><a href="/danh-sach/phim-chieu-rap" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim chiếu rạp mới</a></li>
-                    <li><a href="/danh-sach/phim-bo" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim bộ độc quyền</a></li>
-                    <li><a href="/the-loai/hanh-dong" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim lẻ hành động</a></li>
-                    <li><a href="/danh-sach/phim-bo" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> TV Shows hấp dẫn</a></li>
-                    <li><a href="/the-loai/hoat-hinh" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Anime & Hoạt hình</a></li>
+                    <li><Link to="/danh-sach/phim-chieu-rap" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim chiếu rạp mới</Link></li>
+                    <li><Link to="/danh-sach/phim-bo" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim bộ độc quyền</Link></li>
+                    <li><Link to="/the-loai/hanh-dong" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Phim lẻ hành động</Link></li>
+                    <li><Link to="/danh-sach/phim-bo" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> TV Shows hấp dẫn</Link></li>
+                    <li><Link to="/the-loai/hoat-hinh" className="hover:text-[var(--accent)] transition-colors flex items-center gap-2 group"><span className="w-1 h-1 bg-gray-600 rounded-full group-hover:bg-[var(--accent)] transition-colors"></span> Anime & Hoạt hình</Link></li>
                 </ul>
             </div>
 
@@ -44,23 +58,27 @@ const Footer = () => {
             <div>
                 <h3 className="text-white font-bold uppercase text-xs tracking-widest mb-6 relative inline-block after:content-[''] after:absolute after:-bottom-2 after:left-0 after:w-8 after:h-0.5 after:bg-[var(--accent)]">Hỗ trợ</h3>
                 <ul className="space-y-3 text-xs font-medium">
-                    <li><a href="/gioi-thieu" className="hover:text-white transition-colors">Giới thiệu</a></li>
+                    <li><Link to="/gioi-thieu" className="hover:text-white transition-colors">Giới thiệu</Link></li>
+                    <li><Link to="/dien-dan" className="hover:text-white transition-colors">Cộng đồng đánh giá</Link></li>
                     <li><a href="#" className="hover:text-white transition-colors">Điều khoản sử dụng</a></li>
                     <li><a href="#" className="hover:text-white transition-colors">Chính sách bảo mật</a></li>
                     <li><a href="#" className="hover:text-white transition-colors">Khiếu nại bản quyền</a></li>
-                    <li><a href="#" className="hover:text-white transition-colors">Liên hệ quảng cáo</a></li>
                     <li><a href="#" className="hover:text-white transition-colors">Câu hỏi thường gặp</a></li>
                 </ul>
             </div>
 
-            {/* Cột 4: Trending Tags */}
+            {/* Cột 4: Thể loại nổi bật */}
             <div>
-                <h3 className="text-white font-bold uppercase text-xs tracking-widest mb-6 relative inline-block after:content-[''] after:absolute after:-bottom-2 after:left-0 after:w-8 after:h-0.5 after:bg-[var(--accent)]">Từ khóa hot</h3>
+                <h3 className="text-white font-bold uppercase text-xs tracking-widest mb-6 relative inline-block after:content-[''] after:absolute after:-bottom-2 after:left-0 after:w-8 after:h-0.5 after:bg-[var(--accent)]">Thể loại nổi bật</h3>
                 <div className="flex flex-wrap gap-2">
-                    {['Hành động', 'Marvel', 'Hàn Quốc', 'Anime', 'Kinh dị', 'Netflix', 'Hài hước', 'Tình cảm', 'Học đường', 'DC'].map(tag => (
-                        <a key={tag} href={`/tim-kiem?keyword=${encodeURIComponent(tag)}`} className="bg-white/5 border border-white/5 px-2.5 py-1 rounded-md text-[10px] font-bold text-gray-400 hover:text-white hover:bg-[var(--accent)] hover:border-[var(--accent)] cursor-pointer transition-all duration-300">
-                            #{tag}
-                        </a>
+                    {FEATURED_GENRES.map(genre => (
+                        <Link
+                            key={genre.slug}
+                            to={`/the-loai/${genre.slug}`}
+                            className="bg-white/5 border border-white/10 px-2.5 py-1 rounded-md text-[11px] font-bold text-gray-300 hover:text-white hover:bg-[var(--accent)] hover:border-[var(--accent)] cursor-pointer transition-all duration-300"
+                        >
+                            {genre.name}
+                        </Link>
                     ))}
                 </div>
             </div>

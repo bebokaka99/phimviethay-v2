@@ -9,6 +9,7 @@ import { getCurrentUser, logout, getMe } from '../../services/authService';
 import { LIST_ITEMS, POPULAR_GENRES, POPULAR_COUNTRIES, POPULAR_SEARCHES, HIDDEN_GENRE_SLUGS, HIDDEN_COUNTRY_SLUGS } from '../../config/menuRows';
 import Logo from '../common/Logo';
 import UserAvatar from '../common/UserAvatar';
+import { useLockBodyScroll } from '../../hooks/useLockBodyScroll';
 
 const HISTORY_KEY = 'phimviethay_recent_searches';
 
@@ -19,6 +20,7 @@ const Header = () => {
     // Giai đoạn 3 (H4): header ẩn khi cuộn xuống, hiện khi cuộn lên.
     const [hideHeader, setHideHeader] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    useLockBodyScroll(mobileMenuOpen);
     const [activeMobileSubmenu, setActiveMobileSubmenu] = useState('');
     const [menuData, setMenuData] = useState({ theLoai: [], quocGia: [] });
     // Giai đoạn 3 (L8): trạng thái tải/lỗi của menu (trước đây lỗi thì menu trống im lặng).
@@ -471,8 +473,8 @@ const Header = () => {
             </header>
 
             <div className={`fixed inset-0 bg-black/80 z-[150] transition-opacity duration-300 lg:hidden ${mobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible'}`} onClick={() => setMobileMenuOpen(false)} />
-            <div className={`fixed top-0 left-0 w-[85%] max-w-[320px] h-full bg-[#0a0e17] z-[200] transform transition-transform duration-300 ease-out lg:hidden flex flex-col ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} shadow-2xl border-r border-white/5`}>
-                <div className="p-6 border-b border-white/10 bg-gradient-to-r from-red-900/20 to-transparent">
+            <div className={`fixed top-0 left-0 w-[85%] max-w-[320px] h-[100dvh] bg-[#0a0e17] z-[200] transform transition-transform duration-300 ease-out lg:hidden flex flex-col ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} shadow-2xl border-r border-white/5 overscroll-contain`}>
+                <div className="p-6 border-b border-white/10 bg-gradient-to-r from-red-900/20 to-transparent shrink-0">
                     <div className="flex justify-between items-center mb-6"><Logo /><button onClick={() => setMobileMenuOpen(false)} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition" aria-label="Đóng menu"><FaTimes size={16}/></button></div>
                     {user ? (
                         <div className="flex items-center gap-3">
@@ -488,7 +490,7 @@ const Header = () => {
                         </div>
                     ) : (<div className="grid grid-cols-2 gap-3"><Link to="/login" className="bg-red-600 text-white font-bold py-2 rounded-lg text-xs text-center">Đăng nhập</Link><Link to="/register" className="border border-white/20 text-white font-bold py-2 rounded-lg text-xs text-center">Đăng ký</Link></div>)}
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-1 custom-scrollbar">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-1 custom-scrollbar">
                     <form onSubmit={handleDrawerSearch} className="mb-3">
                         <div className="relative">
                             <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs" />

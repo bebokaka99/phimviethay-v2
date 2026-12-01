@@ -12,6 +12,7 @@ import {
 
 import MovieCard from '../components/movies/MovieCard';
 import UserAvatar from '../components/common/UserAvatar';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { getFavorites, getCurrentUser, updateProfile, logout, toggleFavorite } from '../services/authService';
 import { getRoleLabel } from '../utils/roleLabel';
 import { HOME_ROWS } from '../config/menuRows';
@@ -147,9 +148,16 @@ const ThemePreviewBox = ({ theme, accent }) => {
         : pb === 'emerald' ? { backgroundColor: '#10b981' }
         : pb === 'gold' ? { backgroundColor: '#f59e0b' }
         : { backgroundColor: accent };
+    const hasBg = Boolean(theme?.bgImage && theme.bgImage.trim());
+    const dimRatio = Math.min(0.95, Math.max(0.2, (Number(theme?.bgDim ?? 75) || 75) / 100));
 
     return (
-        <div className={`p-4 md:p-6 bg-[#0e1422]/90 border border-white/15 ${cardRadiusClass} shadow-2xl relative overflow-hidden backdrop-blur-2xl transition-all`}>
+        <div
+            className={`p-4 md:p-6 bg-[#0e1422]/90 border border-white/15 ${cardRadiusClass} shadow-2xl relative overflow-hidden backdrop-blur-2xl transition-all bg-cover bg-center`}
+            style={hasBg ? {
+                backgroundImage: `linear-gradient(rgba(10, 14, 23, ${dimRatio}), rgba(10, 14, 23, ${Math.min(0.98, dimRatio + 0.08)})), url("${theme.bgImage.trim().replace(/"/g, '%22')}")`
+            } : undefined}
+        >
             {/* Header mô phỏng */}
             <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-5">
                 <div className="flex items-center gap-2.5">
@@ -287,14 +295,17 @@ const AccordionSection = ({ icon: Icon, title, desc, isOpen, onToggle, accent, b
     </div>
 );
 
-const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave }) => {
+const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, onError }) => {
     const list = presets && presets.length > 0 ? presets : FALLBACK_PRESETS;
     
     // Draft theme state: mọi thay đổi chỉ cập nhật local trước
     const [draftTheme, setDraftTheme] = useState(() => ({ ...theme }));
     const [customAccent, setCustomAccent] = useState(draftTheme?.accent || '#dc2626');
+    const [uploadingBg, setUploadingBg] = useState(false);
+    const bgFileInputRef = useRef(null);
     const [openSections, setOpenSections] = useState({
         palette: true,
+        wallpaper: false,
         homeRows: false,
         shape: false,
         player: false,
@@ -327,12 +338,37 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave }
 
     const hasChanges = useMemo(() => {
         if (!theme || !draftTheme) return false;
-        const keys = ['preset', 'accent', 'radius', 'buttonShape', 'progressBar', 'fontSize', 'density', 'animations', 'glass'];
+        const keys = ['preset', 'accent', 'radius', 'buttonShape', 'progressBar', 'fontSize', 'density', 'animations', 'glass', 'bgImage', 'bgDim'];
         const changedBasic = keys.some(k => draftTheme[k] !== theme[k]);
         const changedHidden = JSON.stringify(draftTheme.hiddenRows || []) !== JSON.stringify(theme.hiddenRows || []);
         const changedCustom = JSON.stringify(draftTheme.customRows || null) !== JSON.stringify(theme.customRows || null);
         return changedBasic || changedHidden || changedCustom;
     }, [draftTheme, theme]);
+
+    const handleUploadWallpaper = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+            if (onError) onError('Ảnh nền quá lớn! Vui lòng chọn ảnh dưới 5MB.');
+            return;
+        }
+        setUploadingBg(true);
+        try {
+            const data = new FormData();
+            data.append('file', file);
+            data.append('upload_preset', UPLOAD_PRESET);
+            data.append('cloud_name', CLOUD_NAME);
+            const res = await axios.post(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, data);
+            if (res.data?.secure_url) {
+                updateDraft({ bgImage: res.data.secure_url });
+            }
+        } catch {
+            if (onError) onError('Không tải được ảnh nền lên máy chủ. Vui lòng thử lại hoặc dán URL ảnh.');
+        } finally {
+            setUploadingBg(false);
+            if (bgFileInputRef.current) bgFileInputRef.current.value = '';
+        }
+    };
 
     const handleSelectPreset = (preset) => {
         updateDraft({ preset: preset.id, accent: preset.accent });
@@ -515,6 +551,102 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave }
                                 Thử màu
                             </button>
                         </div>
+                    </div>
+                </AccordionSection>
+
+                {/* 1b. Accordion Hình nền chính trang web (Wallpaper) */}
+                <AccordionSection
+                    icon={FaImage}
+                    title="Hình nền chính của trang (Wallpaper)"
+                    desc="Tải ảnh riêng hoặc dán link ảnh làm hình nền xuyên suốt toàn website"
+                    isOpen={openSections.wallpaper}
+                    onToggle={() => toggleSection('wallpaper')}
+                    accent={accent}
+                    badge={draftTheme?.bgImage ? 'Đang dùng ảnh' : 'Mặc định'}
+                >
+                    <div className="space-y-4">
+                        {/* Tải ảnh từ thiết bị */}
+                        <div
+                            onClick={() => !uploadingBg && bgFileInputRef.current?.click()}
+                            className="border-2 border-dashed border-white/20 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:border-white/50 hover:bg-white/5 transition group text-center"
+                        >
+                            <FaCloudUploadAlt className="text-2xl text-gray-400 group-hover:text-white mb-1.5" />
+                            <p className="text-xs font-bold text-gray-200">
+                                {uploadingBg ? 'Đang tải ảnh nền lên...' : 'Chọn ảnh nền từ máy tính / điện thoại (tối đa 5MB)'}
+                            </p>
+                            <input
+                                ref={bgFileInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleUploadWallpaper}
+                            />
+                        </div>
+
+                        {/* Nhập URL ảnh trực tiếp */}
+                        <div>
+                            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Hoặc dán link ảnh nền (URL):</p>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                    type="url"
+                                    value={draftTheme?.bgImage || ''}
+                                    onChange={(e) => updateDraft({ bgImage: e.target.value })}
+                                    placeholder="https://example.com/wallpaper.jpg"
+                                    className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-white/30"
+                                />
+                                {draftTheme?.bgImage && (
+                                    <button
+                                        type="button"
+                                        onClick={() => updateDraft({ bgImage: '' })}
+                                        className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/40 border border-red-500/30 text-red-300 font-bold text-xs transition shrink-0"
+                                    >
+                                        Gỡ hình nền
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Kho ảnh nền mẫu có sẵn */}
+                        <div>
+                            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Hoặc chọn nhanh hình nền mẫu:</p>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                {PRESET_BANNERS.map((b, idx) => {
+                                    const active = draftTheme?.bgImage === b.url;
+                                    return (
+                                        <button
+                                            key={idx}
+                                            type="button"
+                                            onClick={() => updateDraft({ bgImage: b.url })}
+                                            className={`relative aspect-video rounded-xl overflow-hidden border-2 transition ${active ? 'border-white scale-[1.02] shadow-lg' : 'border-white/10 hover:border-white/30'}`}
+                                        >
+                                            <img src={b.url} alt={b.name} className="w-full h-full object-cover" />
+                                            <div className="absolute inset-x-0 bottom-0 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white truncate">
+                                                {b.name}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {/* Độ tối lớp phủ */}
+                        {draftTheme?.bgImage && (
+                            <div className="p-3.5 rounded-xl bg-black/40 border border-white/10">
+                                <div className="flex items-center justify-between text-xs mb-2">
+                                    <span className="font-bold text-gray-300">Độ tối lớp phủ (giúp chữ luôn dễ đọc)</span>
+                                    <span className="font-mono font-bold text-white">{draftTheme?.bgDim ?? 75}%</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="30"
+                                    max="95"
+                                    step="5"
+                                    value={draftTheme?.bgDim ?? 75}
+                                    onChange={(e) => updateDraft({ bgDim: Number(e.target.value) })}
+                                    className="w-full accent-[var(--accent)] cursor-pointer"
+                                />
+                            </div>
+                        )}
                     </div>
                 </AccordionSection>
 
@@ -799,6 +931,7 @@ const Profile = () => {
     const [favorites, setFavorites] = useState([]);
     const [loadingFavs, setLoadingFavs] = useState(true);
     const [showEdit, setShowEdit] = useState(false);
+    useLockBodyScroll(showEdit);
     const [activeTab, setActiveTab] = useState('info');
     const [isSaving, setIsSaving] = useState(false);
     const [formData, setFormData] = useState({ 
@@ -833,7 +966,9 @@ const Profile = () => {
             const data = await getFavorites();
             const mappedData = data.map(item => ({
                 _id: item.id, slug: item.movie_slug, name: item.movie_name, thumb_url: item.movie_thumb,
-                quality: item.movie_quality || 'HD', year: item.movie_year || '2024', episode_current: item.episode_current || 'Full',
+                quality: item.movie_quality || 'HD', year: item.movie_year || '2024',
+                episode_current: item.episode_current || null,
+                refreshEpisode: true,
                 vote_average: item.vote_average ? parseFloat(item.vote_average) : 0, origin_name: 'Đã lưu'
             }));
             setFavorites(mappedData || []);
@@ -873,7 +1008,8 @@ const Profile = () => {
                     thumb_url: m.movie_thumb,
                     quality: m.movie_quality || 'HD',
                     year: m.movie_year || '2024',
-                    episode_current: m.episode_current || 'Full',
+                    episode_current: m.episode_current || null,
+                    refreshEpisode: true,
                     vote_average: m.vote_average ? parseFloat(m.vote_average) : 0,
                     origin_name: 'Đã lưu'
                 }));
@@ -1019,7 +1155,7 @@ const Profile = () => {
             {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
             
             {/* Ảnh bìa Banner (Cover Header) */}
-            <div className="relative h-[360px] md:h-[420px] group overflow-hidden mt-[-64px] md:mt-[-80px] bg-slate-950">
+            <div className="relative min-h-[420px] md:min-h-[440px] flex flex-col justify-end group overflow-hidden mt-[-64px] md:mt-[-80px] pt-24 pb-6 bg-slate-950">
                 {user.banner_url ? (
                     <img 
                         src={user.banner_url} 
@@ -1029,20 +1165,20 @@ const Profile = () => {
                 ) : (
                     <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-indigo-950/60 to-purple-950/70" />
                 )}
-                {/* Lớp phủ chuyển màu mượt mà xuống nền đen */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0a0e17] via-[#0a0e17]/60 to-transparent" />
+                {/* Lớp phủ chuyển màu mượt mà xuống nền web */}
+                <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)]/60 to-transparent" />
                 
                 {/* Nút đổi ảnh bìa nhanh góc trên-phải */}
                 <button
                     onClick={() => openEditTab('banner')}
-                    className="absolute top-24 md:top-28 right-4 md:right-12 z-20 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white font-bold text-xs py-2 px-3.5 rounded-full border border-white/20 transition flex items-center gap-2 shadow-lg"
+                    className="absolute top-20 md:top-28 right-4 md:right-12 z-20 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white font-bold text-xs py-2 px-3.5 rounded-full border border-white/20 transition flex items-center gap-2 shadow-lg"
                     title="Đổi ảnh bìa"
                 >
                     <FaCamera className="text-xs" /> <span className="hidden sm:inline">Đổi ảnh bìa</span>
                 </button>
 
                 {/* Thông tin hồ sơ hiển thị dưới chân banner */}
-                <div className="absolute bottom-0 left-0 w-full container mx-auto px-4 md:px-12 pb-5 flex flex-col md:flex-row items-center md:items-end gap-6 z-10">
+                <div className="relative w-full container mx-auto px-4 md:px-12 flex flex-col md:flex-row items-center md:items-end gap-5 md:gap-6 z-10">
                     <div className="relative group/avatar">
                         <UserAvatar 
                             user={user} 
@@ -1219,28 +1355,29 @@ const Profile = () => {
                         presets={themePresets} 
                         onReset={() => setToast({ type: 'success', message: 'Đã đặt lại giao diện mặc định.' })} 
                         onSave={(msg) => setToast({ type: 'success', message: msg })}
+                        onError={(msg) => setToast({ type: 'error', message: msg })}
                     />
                 </div>
             </div>
 
             {/* Modal Cài đặt tài khoản & Hồ sơ */}
             {showEdit && (
-                <div className="fixed inset-0 z-[20000] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fade-in">
-                    <div className="bg-[#0a0f1d] w-full max-w-4xl h-[700px] rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col md:flex-row relative">
+                <div className="fixed inset-0 z-[20000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/90 backdrop-blur-md animate-fade-in overscroll-contain">
+                    <div className="bg-[#0a0f1d] w-full max-w-4xl h-[92dvh] sm:h-[85dvh] md:h-[700px] max-h-[92dvh] rounded-t-3xl sm:rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col md:flex-row relative">
                         <button 
                             onClick={() => setShowEdit(false)} 
-                            className="absolute top-4 right-4 text-gray-400 hover:text-white z-50 p-2 rounded-full hover:bg-white/10 transition"
+                            className="absolute top-3.5 right-3.5 text-gray-400 hover:text-white z-50 p-2 rounded-full bg-white/5 hover:bg-white/15 transition"
                         >
                             <FaTimes size={18}/>
                         </button>
                         
-                        {/* Sidebar Tabs */}
-                        <div className="w-full md:w-64 bg-black/40 border-b md:border-b-0 md:border-r border-white/10 p-5 flex flex-col">
-                            <div className="mb-6">
-                                <h3 className="text-lg font-black text-white tracking-wide">Cài đặt tài khoản</h3>
-                                <p className="text-xs text-gray-400 mt-0.5">Quản lý hồ sơ & giao diện</p>
+                        {/* Sidebar Tabs — cuộn ngang gọn trên mobile, dọc trên desktop */}
+                        <div className="w-full md:w-64 bg-black/40 border-b md:border-b-0 md:border-r border-white/10 p-4 md:p-5 flex flex-col shrink-0">
+                            <div className="mb-3 md:mb-6 pr-10 md:pr-0">
+                                <h3 className="text-base md:text-lg font-black text-white tracking-wide">Cài đặt tài khoản</h3>
+                                <p className="text-[11px] md:text-xs text-gray-400 mt-0.5">Quản lý hồ sơ & giao diện</p>
                             </div>
-                            <div className="space-y-1.5 flex-1">
+                            <div className="flex md:flex-col gap-1.5 overflow-x-auto scrollbar-hide md:overflow-visible pb-1 md:pb-0 flex-1">
                                 {[
                                     { id: 'info', icon: FaIdCard, label: 'Thông tin chung' },
                                     { id: 'avatar', icon: FaImage, label: 'Ảnh & Khung avatar' },
@@ -1251,17 +1388,17 @@ const Profile = () => {
                                     <button 
                                         key={tab.id} 
                                         onClick={() => setActiveTab(tab.id)} 
-                                        className={`w-full text-left px-3.5 py-3 rounded-xl font-bold text-sm transition flex items-center gap-3 ${activeTab === tab.id ? 'bg-white text-black shadow-lg' : 'text-gray-300 hover:bg-white/5 hover:text-white'}`}
+                                        className={`shrink-0 whitespace-nowrap md:w-full text-left px-3 md:px-3.5 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm transition flex items-center gap-2 md:gap-3 ${activeTab === tab.id ? 'bg-white text-black shadow-lg' : 'text-gray-300 bg-white/5 md:bg-transparent hover:bg-white/5 hover:text-white'}`}
                                     >
-                                        <tab.icon className="text-base" /> {tab.label}
+                                        <tab.icon className="text-sm md:text-base shrink-0" /> {tab.label}
                                     </button>
                                 ))}
                             </div>
                         </div>
 
                         {/* Content Area */}
-                        <div className="flex-1 bg-transparent relative flex flex-col">
-                            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8">
+                        <div className="flex-1 min-h-0 bg-transparent relative flex flex-col overflow-hidden">
+                            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar p-5 sm:p-6 md:p-8">
                                 <form onSubmit={handleUpdate} id="profile-form">
                                     {/* Tab 1: Thông tin chung & Quyền riêng tư */}
                                     {activeTab === 'info' && (
@@ -1503,13 +1640,14 @@ const Profile = () => {
                                             presets={themePresets} 
                                             onReset={() => setToast({ type: 'success', message: 'Đã đặt lại giao diện mặc định.' })} 
                                             onSave={(msg) => setToast({ type: 'success', message: msg })}
+                                            onError={(msg) => setToast({ type: 'error', message: msg })}
                                         />
                                     )}
                                 </form>
                             </div>
 
                             {/* Footer nút Lưu */}
-                            <div className="p-5 border-t border-white/10 flex justify-end bg-black/30 backdrop-blur-md">
+                            <div className="p-4 sm:p-5 border-t border-white/10 flex justify-end bg-black/30 backdrop-blur-md shrink-0">
                                 {activeTab === 'theme' ? (
                                     <span className="text-xs font-bold text-gray-400 flex items-center gap-2">
                                         <FaCheckCircle className="text-green-400" /> Giao diện tự động áp dụng và lưu tức thì

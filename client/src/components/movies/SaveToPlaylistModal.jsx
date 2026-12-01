@@ -4,6 +4,7 @@ import {
     FaFolderPlus, FaSpinner 
 } from 'react-icons/fa';
 import { toggleFavorite } from '../../services/authService';
+import { useLockBodyScroll } from '../../hooks/useLockBodyScroll';
 import { 
     getPlaylists, 
     createPlaylist, 
@@ -15,6 +16,7 @@ import {
 const PLAYLIST_ICONS = ['🎬', '🍿', '🔥', '⭐', '💖', '🌙', '🎌', '💀', '⚔️', '📺', '🚀', '📁'];
 
 const SaveToPlaylistModal = ({ movie, isOpen, onClose, onStatusChange }) => {
+    useLockBodyScroll(isOpen);
     const [playlists, setPlaylists] = useState([]);
     const [inFavorites, setInFavorites] = useState(false);
     const [checkedPlaylists, setCheckedPlaylists] = useState([]);
@@ -130,13 +132,13 @@ const SaveToPlaylistModal = ({ movie, isOpen, onClose, onStatusChange }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+        <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in overscroll-contain">
             <div 
-                className="bg-[#0f172a] w-full max-w-sm rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col relative text-white"
+                className="bg-[#0f172a] w-full max-w-sm max-h-[88dvh] rounded-t-3xl sm:rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col relative text-white"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
                     <div>
                         <h3 className="font-black text-sm tracking-wide text-white">Lưu vào Tủ Phim</h3>
                         <p className="text-[11px] text-gray-400 truncate max-w-[240px] font-medium">{movie.name}</p>
@@ -150,7 +152,7 @@ const SaveToPlaylistModal = ({ movie, isOpen, onClose, onStatusChange }) => {
                 </div>
 
                 {/* Body: Danh sách Checkbox */}
-                <div className="p-4 max-h-72 overflow-y-auto custom-scrollbar space-y-1.5">
+                <div className="p-4 flex-1 min-h-0 max-h-72 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar space-y-1.5">
                     {loading ? (
                         <div className="py-8 flex flex-col items-center justify-center text-gray-400 gap-2">
                             <FaSpinner className="animate-spin text-xl text-red-500" />
