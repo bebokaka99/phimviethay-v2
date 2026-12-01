@@ -21,11 +21,21 @@ router.put('/settings', settingsController.updateSettings);
 
 // --- Users ---
 router.get('/users', adminController.getAllUsers);
+router.post('/users/:id/exp', adminController.updateUserExp);
 router.delete('/users/:id', adminController.deleteUser); // Admin thường xóa được User thường
 
 // [SUPER ADMIN ONLY] Nâng quyền & Cấm User
 router.put('/users/:id/role', verifySuperAdmin, adminController.updateUserRole);
 router.put('/users/:id/ban', verifySuperAdmin, adminController.banUser);
+
+// --- Forum Reviews ---
+router.get('/reviews', adminController.getAdminReviews);
+router.patch('/reviews/:id/spoil', adminController.toggleReviewSpoiler);
+router.delete('/reviews/:id', adminController.deleteAdminReview);
+
+// --- System Notifications ---
+router.post('/notifications', adminController.sendSystemNotification);
+router.get('/notifications/history', adminController.getSystemNotificationsHistory);
 
 // --- Comments ---
 router.get('/comments', adminController.getAllComments);

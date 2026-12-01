@@ -34,6 +34,8 @@ const Comments = lazy(() => import("./pages/admin/Comments"));
 const Intros = lazy(() => import("./pages/admin/Intros"));
 const PlayerSettings = lazy(() => import("./pages/admin/PlayerSettings"));
 const ViewsStats = lazy(() => import("./pages/admin/ViewsStats"));
+const ForumReviews = lazy(() => import("./pages/admin/ForumReviews"));
+const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
 
 // --- UTILS ---
 
@@ -121,7 +123,9 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: Load(Dashboard) },
       { path: "users", element: Load(Users) },
+      { path: "reviews", element: Load(ForumReviews) },
       { path: "comments", element: Load(Comments) },
+      { path: "notifications", element: Load(AdminNotifications) },
       { path: "intros", element: Load(Intros) },
       { path: "player", element: Load(PlayerSettings) },
       { path: "views", element: Load(ViewsStats) },

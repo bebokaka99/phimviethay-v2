@@ -16,12 +16,24 @@ export const getAdminStats = async () => {
     } catch (error) { throw error; }
 };
 
-// 2. Quản lý User
-export const getAllUsers = async () => {
+// 2. Quản lý User (phân trang + tìm kiếm)
+export const getAllUsers = async (page = 1, search = '', limit = 10) => {
     try {
-        const res = await axios.get(`${BASE_URL}/admin/users`, getAuthHeader());
+        const res = await axios.get(`${BASE_URL}/admin/users`, {
+            headers: getAuthHeader().headers,
+            params: { page, search, limit },
+        });
         return res.data;
-    } catch (error) { return []; }
+    } catch (error) { return { data: [], pagination: {} }; }
+};
+
+export const addUserExp = async (id, delta, reason = '') => {
+    try {
+        const res = await axios.post(`${BASE_URL}/admin/users/${id}/exp`, { delta, reason }, getAuthHeader());
+        return res.data;
+    } catch (error) {
+        throw error.response?.data?.message || 'Lỗi cập nhật EXP';
+    }
 };
 
 export const deleteUser = async (id) => {
@@ -124,4 +136,50 @@ export const updatePlayerSettings = async (values) => {
     } catch (error) {
         throw error.response?.data?.message || 'Lỗi lưu cài đặt trình phát';
     }
+};
+
+// 8. Quản lý Diễn đàn
+export const getAdminReviews = async (page = 1, search = '', spoilOnly = false, limit = 15) => {
+    try {
+        const res = await axios.get(`${BASE_URL}/admin/reviews`, {
+            headers: getAuthHeader().headers,
+            params: { page, search, spoilOnly: spoilOnly ? '1' : '0', limit },
+        });
+        return res.data;
+    } catch (error) { return { data: [], pagination: {} }; }
+};
+
+export const toggleAdminReviewSpoiler = async (id) => {
+    try {
+        const res = await axios.patch(`${BASE_URL}/admin/reviews/${id}/spoil`, {}, getAuthHeader());
+        return res.data;
+    } catch (error) {
+        throw error.response?.data?.message || 'Lỗi cập nhật Spoiler';
+    }
+};
+
+export const deleteAdminReview = async (id) => {
+    try {
+        const res = await axios.delete(`${BASE_URL}/admin/reviews/${id}`, getAuthHeader());
+        return res.data;
+    } catch (error) {
+        throw error.response?.data?.message || 'Lỗi xóa bài viết';
+    }
+};
+
+// 9. Gửi Thông báo Hệ thống
+export const sendAdminNotification = async (payload) => {
+    try {
+        const res = await axios.post(`${BASE_URL}/admin/notifications`, payload, getAuthHeader());
+        return res.data;
+    } catch (error) {
+        throw error.response?.data?.message || 'Lỗi gửi thông báo';
+    }
+};
+
+export const getAdminNotificationHistory = async () => {
+    try {
+        const res = await axios.get(`${BASE_URL}/admin/notifications/history`, getAuthHeader());
+        return res.data || [];
+    } catch (error) { return []; }
 };

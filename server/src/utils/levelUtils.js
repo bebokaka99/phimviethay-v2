@@ -74,8 +74,10 @@ async function awardExpAndNotify(userId, deltaExp, NotificationModel) {
                 meta: { level: newLvl.level, title: newLvl.title, exp: newExp },
             });
         }
+        return { oldExp, newExp, oldLevel: oldLvl.level, newLevel: newLvl.level };
     } catch (err) {
         console.error('awardExpAndNotify error:', err.message);
+        return null;
     }
 }
 

@@ -168,6 +168,54 @@ class Notification {
         }
     }
 
+    static async broadcast({ actorId = null, type = 'system', title, message = '', link = null, meta = null }) {
+        if (!title) return 0;
+        await this.ensureTable();
+        const safeMeta = meta ? JSON.stringify(meta) : null;
+        const sql = `
+            INSERT INTO notifications (user_id, actor_id, type, title, message, link, meta)
+            SELECT id, ?, ?, ?, ?, ?, ?
+            FROM users
+            WHERE banned_until IS NULL OR banned_until < NOW()
+        `;
+        const [res] = await db.execute(sql, [
+            actorId || null,
+            type,
+            String(title).slice(0, 255),
+            message || null,
+            link ? String(link).slice(0, 500) : null,
+            safeMeta,
+        ]);
+        return Number(res.affectedRows || 0);
+    }
+
+    static async getSystemHistory(limit = 20) {
+        await this.ensureTable();
+        const safeLimit = Math.max(1, Math.min(50, parseInt(limit, 10) || 20));
+        const [rows] = await db.execute(
+            `
+            SELECT
+                MIN(n.id) AS id,
+                n.title,
+                n.message,
+                n.link,
+                n.type,
+                COUNT(*) AS recipient_count,
+                MAX(n.created_at) AS created_at,
+                MAX(u.username) AS sender_username,
+                MAX(CASE WHEN n.user_id IS NOT NULL THEN target.username ELSE NULL END) AS single_target_username
+            FROM notifications n
+            LEFT JOIN users u ON u.id = n.actor_id
+            LEFT JOIN users target ON target.id = n.user_id
+            WHERE n.type = 'system'
+            GROUP BY n.title, n.message, n.link, n.type, DATE_FORMAT(n.created_at, '%Y-%m-%d %H:%i:%s')
+            ORDER BY created_at DESC
+            LIMIT ${safeLimit}
+            `
+        );
+        return rows;
+    }
+
     static async getForUser(userId, { limit = 25, offset = 0 } = {}) {
         await this.ensureTable();
         const safeLimit = Math.max(1, Math.min(50, parseInt(limit, 10) || 25));
