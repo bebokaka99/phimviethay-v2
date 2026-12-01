@@ -303,27 +303,27 @@ const Header = () => {
     // Dòng dọc kiểu truyền thống (dùng chung cho Danh sách / Thể loại /
     // Quốc gia): thường trong suốt, hover mờ trắng, active đỏ mờ.
     const dropdownItemClass = (active) => `block px-4 py-2.5 text-sm transition-colors truncate ${active ? 'bg-red-600/15 text-white font-bold' : 'text-gray-300 hover:text-white hover:bg-white/10'}`;
-    const triggerClass = (active) => `flex items-center gap-1 ${active ? 'text-white' : 'text-gray-300 hover:text-white'}`;
+    const triggerClass = (active) => `whitespace-nowrap flex items-center gap-1 ${active ? 'text-white' : 'text-gray-300 hover:text-white'}`;
     const underlineClass = (active) => `absolute left-0 right-0 -bottom-0.5 h-0.5 bg-red-600 rounded-full origin-left transition-transform duration-300 ${active ? 'scale-x-100' : 'scale-x-0'}`;
 
     return (
         <>
             <header className={`fixed top-0 w-full z-[100] h-16 transition-transform duration-300 ${hideHeader ? '-translate-y-full' : 'translate-y-0'} ${isScrolled ? 'bg-[#0a0e17]/95 shadow-2xl border-b border-white/5' : 'bg-gradient-to-b from-black/80 to-transparent'}`}>
-                <div className="w-full h-full px-4 md:px-8 container mx-auto flex items-center justify-between">
-                    <div className="flex items-center gap-4 lg:gap-8">
-                        <button className="lg:hidden text-white text-xl p-2 hover:bg-white/10 rounded-lg transition" onClick={() => setMobileMenuOpen(true)} aria-label="Mở menu">
+                <div className="w-full h-full px-4 md:px-6 xl:px-8 container mx-auto flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 lg:gap-4 xl:gap-6 min-w-0">
+                        <button className="lg:hidden text-white text-xl p-2 hover:bg-white/10 rounded-lg transition shrink-0" onClick={() => setMobileMenuOpen(true)} aria-label="Mở menu">
                             <FaBars />
                         </button>
-                        <Link to="/" className="block hover:opacity-90 transition transform hover:scale-105 duration-300">
+                        <Link to="/" className="block shrink-0 hover:opacity-90 transition transform hover:scale-105 duration-300">
                             <Logo />
                         </Link>
-                        <ul ref={navRef} className="hidden lg:flex items-center gap-1 text-sm font-bold text-gray-300 h-full">
-                            <li>
-                                <NavLink to="/" end className={({ isActive }) => `relative px-4 py-2 rounded-lg transition block ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
+                        <ul ref={navRef} className="hidden lg:flex items-center gap-0.5 xl:gap-1 text-sm font-bold text-gray-300 h-full shrink-0">
+                            <li className="shrink-0">
+                                <NavLink to="/" end className={({ isActive }) => `relative px-2.5 xl:px-3.5 py-2 whitespace-nowrap rounded-lg transition block ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
                                     {({ isActive }) => (<>Trang chủ<span className={underlineClass(isActive)} /></>)}
                                 </NavLink>
                             </li>
-                            <li className="relative px-3 py-2 cursor-pointer" onMouseEnter={() => scheduleOpenMenu('danh-sach')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
+                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('danh-sach')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
                                 <button onClick={() => toggleMenu('danh-sach')} aria-expanded={openMenu === 'danh-sach'} aria-haspopup="true" className={`${triggerClass(isDanhSachActive || openMenu === 'danh-sach')} relative`}>
                                     Danh sách <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'danh-sach' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isDanhSachActive)} />
@@ -332,7 +332,7 @@ const Header = () => {
                                     {LIST_ITEMS.map((item) => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} className={dropdownItemClass(location.pathname === `/danh-sach/${item.slug}`)}>{item.name}</Link>))}
                                 </div>
                             </li>
-                            <li className="relative px-3 py-2 cursor-pointer" onMouseEnter={() => scheduleOpenMenu('the-loai')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
+                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('the-loai')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
                                 <button onClick={() => toggleMenu('the-loai')} aria-expanded={openMenu === 'the-loai'} aria-haspopup="true" className={`${triggerClass(isTheLoaiActive || openMenu === 'the-loai')} relative`}>
                                     Thể loại <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'the-loai' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isTheLoaiActive)} />
@@ -357,7 +357,7 @@ const Header = () => {
                                     )}
                                 </div>
                             </li>
-                            <li className="relative px-3 py-2 cursor-pointer" onMouseEnter={() => scheduleOpenMenu('quoc-gia')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
+                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('quoc-gia')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
                                 <button onClick={() => toggleMenu('quoc-gia')} aria-expanded={openMenu === 'quoc-gia'} aria-haspopup="true" className={`${triggerClass(isQuocGiaActive || openMenu === 'quoc-gia')} relative`}>
                                     Quốc gia <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'quoc-gia' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isQuocGiaActive)} />
@@ -382,29 +382,29 @@ const Header = () => {
                                     )}
                                 </div>
                             </li>
-                            <li>
-                                <NavLink to="/dien-dan" className={({ isActive }) => `relative px-4 py-2 rounded-lg transition block ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
+                            <li className="shrink-0">
+                                <NavLink to="/dien-dan" className={({ isActive }) => `relative px-2.5 xl:px-3.5 py-2 whitespace-nowrap rounded-lg transition block ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
                                     {({ isActive }) => (<>Diễn đàn<span className={underlineClass(isActive)} /></>)}
                                 </NavLink>
                             </li>
-                            <li>
-                                <NavLink to="/watch-party" className={({ isActive }) => `ml-2 px-4 py-2 flex items-center gap-2 rounded-full border transition-all ${isActive ? 'border-red-500/60 bg-red-500/10 text-white' : 'border-white/15 bg-transparent text-gray-300 hover:text-white hover:border-white/30'}`}>
-                                    <FaFilm className="text-xs" /> <span className="font-bold tracking-wide">Rạp Phim</span>
+                            <li className="shrink-0">
+                                <NavLink to="/watch-party" className={({ isActive }) => `ml-1 xl:ml-2 px-3 xl:px-4 py-2 whitespace-nowrap flex items-center gap-2 rounded-full border transition-all ${isActive ? 'border-red-500/60 bg-red-500/10 text-white' : 'border-white/15 bg-transparent text-gray-300 hover:text-white hover:border-white/30'}`}>
+                                    <FaFilm className="text-xs shrink-0" /> <span className="font-bold tracking-wide">Rạp Phim</span>
                                 </NavLink>
                             </li>
                         </ul>
                     </div>
 
-                    <div className="relative flex items-center gap-3 lg:gap-5" ref={searchRef}>
-                        <div className="relative">
-                        <div className={`relative flex items-center transition-all duration-300 ease-out ${showSearch ? 'w-[200px] sm:w-[300px] bg-[#1a1a1a] border-white/20' : 'w-10 bg-transparent border-transparent'} border rounded-full overflow-hidden h-10`}>
+                    <div className="relative flex items-center gap-2.5 sm:gap-3 lg:gap-4 shrink-0" ref={searchRef}>
+                        <div className="relative w-10 h-10 shrink-0">
+                        <div className={`absolute right-0 top-0 z-20 flex items-center transition-all duration-300 ease-out ${showSearch ? 'w-[220px] sm:w-[300px] bg-[#111]/90 backdrop-blur-2xl border-white/25 shadow-2xl' : 'w-10 bg-transparent border-transparent'} border rounded-full overflow-hidden h-10`}>
                             <button onClick={() => setShowSearch(!showSearch)} className={`absolute left-0 top-0 w-10 h-10 flex items-center justify-center text-gray-300 hover:text-white transition-colors z-10`} title="Tìm kiếm (Ctrl+K)" aria-label="Tìm kiếm"><FaSearch className="text-sm"/></button>
-                            <form onSubmit={handleEnterSearch} className={`flex-1 pl-10 pr-20 h-full transition-opacity duration-200 ${showSearch ? 'opacity-100' : 'opacity-0'}`}><input ref={searchInputRef} type="text" placeholder="Tìm kiếm phim..." className="w-full h-full bg-transparent text-sm text-white placeholder-gray-500 outline-none" value={keyword} onChange={(e) => setKeyword(e.target.value)} onKeyDown={handleSearchKeyDown} /></form>
-                            {showSearch && keyword.length === 0 && (<kbd className="absolute right-10 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-500 bg-white/5 border border-white/10 rounded px-1.5 py-0.5 pointer-events-none">Ctrl K</kbd>)}
+                            <form onSubmit={handleEnterSearch} className={`flex-1 pl-10 pr-20 h-full transition-opacity duration-200 ${showSearch ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}><input ref={searchInputRef} type="text" placeholder="Tìm kiếm phim..." className="w-full h-full bg-transparent text-sm text-white placeholder-gray-500 outline-none" value={keyword} onChange={(e) => setKeyword(e.target.value)} onKeyDown={handleSearchKeyDown} /></form>
+                            {showSearch && keyword.length === 0 && (<kbd className="hidden sm:inline-block absolute right-10 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-500 bg-white/5 border border-white/10 rounded px-1.5 py-0.5 pointer-events-none">Ctrl K</kbd>)}
                             {showSearch && (<button onClick={() => { setShowSearch(false); setKeyword(''); setResults([]); }} className="absolute right-3 text-gray-500 hover:text-white transition">{isSearching ? <FaSpinner className="animate-spin text-red-500"/> : <FaTimes/>}</button>)}
                         </div>
                         {showSearch && (
-                            <div className={`absolute left-0 top-full mt-3 w-full ${dropdownPanelBg} overflow-hidden animate-fade-in-up z-[110]`}>
+                            <div className={`absolute right-0 top-full mt-3 w-[calc(100vw-24px)] max-w-[340px] sm:w-[340px] ${dropdownPanelBg} overflow-hidden animate-fade-in-up z-[110]`}>
                                 {keyword.trim().length === 0 ? (
                                     <div className="p-4">
                                         <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Tìm kiếm phổ biến</p>

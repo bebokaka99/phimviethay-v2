@@ -344,15 +344,17 @@ class Notification {
                             } catch { /* ignore */ }
 
                             const dedupeEp = live.episodeCurrent.toLowerCase().replace(/\s+/g, ' ').slice(0, 80);
-                            const prevText = item.episode_current && item.episode_current !== live.episodeCurrent
-                                ? ` (trước đó: ${item.episode_current})`
-                                : '';
+                            const epDisplay = /^tập\s+/i.test(live.episodeCurrent)
+                                ? live.episodeCurrent.replace(/^tập\s+/i, 'tập ')
+                                : (/^\d+$/.test(live.episodeCurrent)
+                                    ? `tập ${live.episodeCurrent}`
+                                    : live.episodeCurrent);
 
                             const notifId = await this.create({
                                 userId,
                                 type: 'new_episode',
                                 title: `Tập mới: ${movieTitle}`,
-                                message: `Phim trong Tủ phim vừa cập nhật ${live.episodeCurrent}${prevText}. Bấm để xem ngay!`,
+                                message: `Phim bạn theo dõi "${movieTitle}" vừa cập nhật ${epDisplay}. Bấm xem ngay!`,
                                 link: `/phim/${item.movie_slug}`,
                                 dedupeKey: `fav_ep:${item.movie_slug}:${dedupeEp}`,
                                 meta: {

@@ -195,9 +195,9 @@ const NotificationBell = ({ user }) => {
             </button>
 
             {open && (
-                <div className="fixed sm:absolute right-3 left-3 sm:left-auto sm:right-0 top-[68px] sm:top-full sm:mt-3 sm:w-[390px] bg-[#111]/90 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl overflow-hidden z-[130] animate-fade-in-up">
+                <div className="fixed sm:absolute right-3 left-3 sm:left-auto sm:right-0 top-[68px] sm:top-full sm:mt-3 sm:w-[390px] bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-[130] animate-fade-in-up">
                     {/* Header */}
-                    <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-black/30">
+                    <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-white/[0.02]">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-black text-white">Thông báo</span>
                             {unreadCount > 0 && (

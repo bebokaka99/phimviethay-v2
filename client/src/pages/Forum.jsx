@@ -108,6 +108,7 @@ const Forum = () => {
 
     const searchTimerRef = useRef(null);
     const textareaRef = useRef(null);
+    const mainFeedRef = useRef(null);
 
     const showToast = (msg) => {
         setToastMsg(msg);
@@ -393,7 +394,7 @@ const Forum = () => {
     const userLevelInfo = currentUser ? calculateLevel(currentUser.exp || 0) : null;
 
     return (
-        <div className="min-h-screen bg-transparent text-white pt-20 pb-16 font-sans">
+        <div className="min-h-screen lg:min-h-0 lg:h-[calc(100vh-4rem)] bg-transparent text-white pt-20 pb-16 lg:pb-0 lg:fixed lg:inset-x-0 lg:top-16 lg:bottom-0 lg:pt-0 lg:overflow-hidden lg:flex lg:flex-col font-sans">
             <Helmet>
                 <title>Cộng Đồng PhimVietHay — Diễn Đàn Phim Ảnh</title>
                 <meta name="description" content="Cộng đồng PhimVietHay — nơi chia sẻ cảm nhận, đánh giá phim và thảo luận điện ảnh cùng mọi người." />
@@ -406,9 +407,9 @@ const Forum = () => {
                 </div>
             )}
 
-            <div className="container mx-auto px-3 sm:px-4 max-w-[1380px]">
-                {/* HEADER CỘNG ĐỒNG GỌN GÀNG Ở GIỮA */}
-                <div className="flex items-center justify-center gap-3 py-4 mb-5 border-b border-white/10">
+            {/* HEADER CỘNG ĐỒNG CỐ ĐỊNH TRÊN DESKTOP */}
+            <div className="shrink-0 border-b border-white/10">
+                <div className="container mx-auto px-3 sm:px-4 max-w-[1380px] flex items-center justify-center gap-3 py-3 sm:py-3.5">
                     <span className="text-lg sm:text-xl md:text-2xl font-black tracking-wider uppercase text-white">
                         CỘNG ĐỒNG
                     </span>
@@ -416,12 +417,14 @@ const Forum = () => {
                         <Logo />
                     </div>
                 </div>
+            </div>
 
-                {/* BỐ CỤC 3 CỘT KIỂU FACEBOOK (TRÁI - GIỮA - PHẢI) */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="container mx-auto px-3 sm:px-4 max-w-[1380px] lg:flex-1 lg:min-h-0 flex flex-col">
+                {/* BỐ CỤC 3 CỘT KIỂU FACEBOOK: CỘT TRÁI & PHẢI CỐ ĐỊNH, CHỈ CUỘN KHI TRỎ VÀO */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch lg:flex-1 lg:min-h-0 pt-4">
 
                     {/* === CỘT TRÁI: THÔNG TIN CÁ NHÂN & BỘ LỌC FEED === */}
-                    <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
+                    <aside className="hidden lg:block lg:col-span-3 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-4 pb-6 pr-1">
                         {/* Card hồ sơ cá nhân */}
                         <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                             {currentUser ? (
@@ -557,7 +560,7 @@ const Forum = () => {
                     </aside>
 
                     {/* === CỘT GIỮA: BẢNG TIN CHÍNH (FACEBOOK FEED) === */}
-                    <main className="lg:col-span-6 min-w-0 space-y-5">
+                    <main ref={mainFeedRef} className="lg:col-span-6 min-w-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-5 pb-10 lg:pr-1">
                         {/* Bộ lọc nhanh trên Mobile */}
                         <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
                             <button
@@ -834,7 +837,14 @@ const Forum = () => {
                                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                                     <button
                                         key={p}
-                                        onClick={() => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                                        onClick={() => {
+                                            setPage(p);
+                                            if (window.innerWidth >= 1024) {
+                                                mainFeedRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                                            } else {
+                                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                                            }
+                                        }}
                                         className={`w-9 h-9 rounded-xl text-xs font-bold transition ${
                                             page === p
                                                 ? 'bg-[var(--accent)] text-white shadow-lg'
@@ -849,7 +859,7 @@ const Forum = () => {
                     </main>
 
                     {/* === CỘT PHẢI: TOP BXH EXP + PHIM BÀN LUẬN + PHIM ĐỀ XUẤT === */}
-                    <aside className="lg:col-span-3 min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
+                    <aside className="lg:col-span-3 min-w-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-4 pb-8 lg:pr-1">
                         {/* 1. BẢNG XẾP HẠNG MỌT PHIM (TOP EXP) */}
                         <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                             <h3 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2 mb-3">
