@@ -5,11 +5,13 @@ import {
     FaStar, FaHeart, FaRegHeart, FaTrashAlt, FaSearch, FaCheckCircle,
     FaExclamationTriangle, FaEye, FaFilm, FaFire, FaTimes, FaSpinner,
     FaTrophy, FaRegCommentDots, FaSmile, FaUserEdit, FaHistory, FaBookmark,
-    FaVideo, FaLayerGroup
+    FaVideo, FaLayerGroup, FaArrowRight
 } from 'react-icons/fa';
 import Logo from '../components/common/Logo';
 import UserAvatar from '../components/common/UserAvatar';
 import CommentSection from '../components/comments/CommentSection';
+import MovieCard from '../components/movies/MovieCard';
+import { SECTION_THEMES } from '../components/movies/MovieRow';
 import { calculateLevel } from '../utils/levelUtils';
 import { getRoleLabel } from '../utils/roleLabel';
 import { getCurrentUser, getMe, getWatchHistory } from '../services/authService';
@@ -250,6 +252,17 @@ const Forum = () => {
         });
     };
 
+    // Tự động giãn chiều cao ô nội dung theo độ dài văn bản
+    useEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        const maxH = 340;
+        const nextH = Math.max(96, Math.min(el.scrollHeight, maxH));
+        el.style.height = `${nextH}px`;
+        el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+    }, [content, showModal]);
+
     const handleToggleLike = async (revId) => {
         if (!currentUser) {
             showToast('Vui lòng đăng nhập để thích bài viết!');
@@ -291,8 +304,8 @@ const Forum = () => {
             setFormError('Vui lòng chọn bộ phim bạn muốn chia sẻ.');
             return;
         }
-        if (!content.trim() || content.trim().length < 10) {
-            setFormError('Nội dung cảm nhận cần ít nhất 10 ký tự.');
+        if (!content.trim()) {
+            setFormError('Vui lòng nhập nội dung bài viết.');
             return;
         }
 
@@ -350,7 +363,7 @@ const Forum = () => {
     const userLevelInfo = currentUser ? calculateLevel(currentUser.exp || 0) : null;
 
     return (
-        <div className="min-h-screen bg-[#0a0e17] text-white pt-20 pb-16 font-sans">
+        <div className="min-h-screen bg-transparent text-white pt-20 pb-16 font-sans">
             <Helmet>
                 <title>Cộng Đồng PhimVietHay — Diễn Đàn Phim Ảnh</title>
                 <meta name="description" content="Cộng đồng PhimVietHay — nơi chia sẻ cảm nhận, đánh giá phim và thảo luận điện ảnh cùng mọi người." />
@@ -378,9 +391,9 @@ const Forum = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
                     {/* === CỘT TRÁI: THÔNG TIN CÁ NHÂN & BỘ LỌC FEED === */}
-                    <aside className="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+                    <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
                         {/* Card hồ sơ cá nhân */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
                             {currentUser ? (
                                 <div>
                                     <div className="flex items-center gap-3 mb-3">
@@ -444,7 +457,7 @@ const Forum = () => {
                         </div>
 
                         {/* Menu Lọc Bảng Tin */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/40 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
                             <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                                 Bảng tin cộng đồng
                             </p>
@@ -495,7 +508,7 @@ const Forum = () => {
                         </div>
 
                         {/* Lối tắt tiện ích */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/40 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
                             <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                                 Lối tắt nhanh
                             </p>
@@ -546,7 +559,7 @@ const Forum = () => {
                         </div>
 
                         {/* HỘP ĐĂNG BÀI KIỂU FACEBOOK (COMPOSER BAR) */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
                             <div className="flex items-center gap-3 pb-3 border-b border-white/10">
                                 <UserAvatar user={currentUser} className="w-10 h-10" />
                                 <button
@@ -602,7 +615,7 @@ const Forum = () => {
                                 <p className="text-xs">Đang tải bảng tin cộng đồng...</p>
                             </div>
                         ) : reviews.length === 0 ? (
-                            <div className="py-16 text-center bg-[#111622]/70 border border-white/10 rounded-2xl p-8">
+                            <div className="py-16 text-center bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl p-8">
                                 <FaLayerGroup className="text-4xl text-gray-600 mx-auto mb-3" />
                                 <h3 className="text-base font-bold text-gray-200 mb-1">Chưa có bài viết nào</h3>
                                 <p className="text-xs text-gray-500 mb-5">
@@ -625,7 +638,7 @@ const Forum = () => {
                                     return (
                                         <article
                                             key={rev.id}
-                                            className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-xl transition hover:border-white/20"
+                                            className="bg-black/40 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-xl transition hover:border-white/20"
                                         >
                                             {/* HEADER BÀI VIẾT KIỂU FACEBOOK */}
                                             <div className="flex items-start justify-between gap-3 mb-3">
@@ -801,9 +814,9 @@ const Forum = () => {
                     </main>
 
                     {/* === CỘT PHẢI: TOP BXH EXP + PHIM BÀN LUẬN + PHIM ĐỀ XUẤT === */}
-                    <aside className="lg:col-span-3 lg:sticky lg:top-20 space-y-4">
+                    <aside className="lg:col-span-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
                         {/* 1. BẢNG XẾP HẠNG MỌT PHIM (TOP EXP) */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
                             <h3 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2 mb-3">
                                 <FaTrophy /> Top BXH Mọt Phim
                             </h3>
@@ -837,7 +850,7 @@ const Forum = () => {
 
                         {/* 2. PHIM ĐANG ĐƯỢC BÀN LUẬN NHIỀU */}
                         {highlights.hotMovies.length > 0 && (
-                            <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                            <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
                                 <h3 className="text-xs font-black uppercase tracking-wider text-orange-400 flex items-center gap-2 mb-3">
                                     <FaFire /> Phim Bàn Luận Nhiều
                                 </h3>
@@ -878,53 +891,55 @@ const Forum = () => {
                             </div>
                         )}
 
-                        {/* 3. PHIM ĐỀ XUẤT */}
-                        <div className="bg-[#111622]/90 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
-                            <h3 className="text-xs font-black uppercase tracking-wider text-[var(--accent)] flex items-center gap-2 mb-3">
-                                <FaFilm /> Phim Đề Xuất Hôm Nay
-                            </h3>
-                            {loadingSidebar ? (
-                                <div className="space-y-2.5 animate-pulse">
-                                    {[1, 2, 3, 4].map(i => <div key={i} className="h-12 bg-white/5 rounded-xl" />)}
-                                </div>
-                            ) : recommendedMovies.length === 0 ? (
-                                <p className="text-xs text-gray-500">Đang cập nhật phim đề xuất...</p>
-                            ) : (
-                                <div className="space-y-2.5">
-                                    {recommendedMovies.map((m) => (
-                                        <Link
-                                            key={m.slug}
-                                            to={`/phim/${m.slug}`}
-                                            className="flex items-center gap-2.5 p-2 rounded-xl bg-black/30 hover:bg-white/5 border border-white/5 transition group/rec"
-                                        >
-                                            <img
-                                                src={m.thumb_url || m.poster_url}
-                                                alt={m.name}
-                                                className="w-10 h-14 rounded-lg object-cover flex-shrink-0"
-                                                loading="lazy"
+                        {/* 3. PHIM ĐỀ XUẤT — Tái sử dụng thiết kế banner + lưới 2 cột MovieCard */}
+                        <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
+                            {(() => {
+                                const theme = SECTION_THEMES['phim-le'] || SECTION_THEMES['default'];
+                                const bannerBg = recommendedMovies[0]?.poster_url || recommendedMovies[0]?.thumb_url || '';
+                                return (
+                                    <div
+                                        onClick={() => navigate('/danh-sach/phim-moi')}
+                                        role="button"
+                                        aria-label="Xem tất cả phim đề xuất"
+                                        className="relative h-[145px] overflow-hidden cursor-pointer group/banner bg-black/60"
+                                    >
+                                        {bannerBg && (
+                                            <div
+                                                className="absolute inset-0 bg-cover bg-center transition-all duration-1000 group-hover/banner:scale-110 opacity-80 group-hover/banner:opacity-100"
+                                                style={{ backgroundImage: `url(${bannerBg})` }}
                                             />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-xs font-bold text-white group-hover/rec:text-[var(--accent)] transition truncate">
-                                                    {m.name}
-                                                </div>
-                                                <div className="text-[10px] text-gray-400 truncate">{m.origin_name}</div>
-                                                <div className="flex items-center gap-1.5 mt-1">
-                                                    {m.quality && (
-                                                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/20 text-[var(--accent)]">
-                                                            {m.quality}
-                                                        </span>
-                                                    )}
-                                                    {m.episode_current && (
-                                                        <span className="text-[9px] font-medium text-gray-400 truncate">
-                                                            {m.episode_current}
-                                                        </span>
-                                                    )}
-                                                </div>
+                                        )}
+                                        <div className={`absolute inset-0 bg-gradient-to-b ${theme.gradient} opacity-80 group-hover/banner:opacity-60 transition-opacity duration-500`} />
+                                        <div className={`absolute top-0 left-0 w-full h-1 ${theme.borderTop}`} />
+                                        <div className="absolute inset-0 p-4 flex flex-col z-10">
+                                            <div className={`text-2xl mb-2 ${theme.accent} drop-shadow-md`}>{theme.icon}</div>
+                                            <h3 className="text-[20px] font-black text-white leading-none uppercase drop-shadow-xl">Phim Đề Xuất</h3>
+                                            <p className="text-xs text-gray-200 font-medium opacity-90 mt-1.5 line-clamp-1">{theme.desc}</p>
+                                            <div className="pt-2.5 mt-auto border-t border-white/10 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-white">
+                                                Xem tất cả
+                                                <span className={`w-6 h-6 rounded-full border border-white/40 flex items-center justify-center bg-white/10 ${theme.badgeBg} transition-colors`}>
+                                                    <FaArrowRight size={8} />
+                                                </span>
                                             </div>
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+                            <div className="p-3 bg-black/20">
+                                {loadingSidebar ? (
+                                    <div className="grid grid-cols-2 gap-3 animate-pulse">
+                                        {[1, 2, 3, 4].map(i => <div key={i} className="aspect-[2/3] bg-white/5 rounded-xl" />)}
+                                    </div>
+                                ) : recommendedMovies.length > 0 ? (
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {recommendedMovies.slice(0, 6).map((m) => (
+                                            <MovieCard key={m.slug} movie={m} />
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-gray-500 text-center py-4">Đang cập nhật phim đề xuất...</p>
+                                )}
+                            </div>
                         </div>
                     </aside>
                 </div>
@@ -933,7 +948,7 @@ const Forum = () => {
             {/* MODAL ĐĂNG BÀI KIỂU FACEBOOK (KHÔNG TIÊU ĐỀ, CÓ CHỌN CẢM XÚC & ICON) */}
             {showModal && (
                 <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
-                    <div className="bg-[#111622] border border-white/15 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
+                    <div className="bg-[var(--surface,#141a26)] border border-white/15 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
                         <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
                             <h2 className="text-base sm:text-lg font-extrabold text-white">Tạo bài viết cộng đồng</h2>
                             <button
@@ -1115,23 +1130,33 @@ const Forum = () => {
                                 </div>
                             )}
 
-                            {/* 3. NỘI DUNG + EMOJI PICKER */}
-                            <div className="relative">
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                                        Nội dung cảm nhận *
-                                    </label>
+                            {/* 3. Ô NỘI DUNG TỰ GIÃN + ICON TRỰC TIẾP BÊN TRONG */}
+                            <div className="bg-black/40 border border-white/10 focus-within:border-[var(--accent)] rounded-2xl p-3 transition">
+                                <textarea
+                                    ref={textareaRef}
+                                    value={content}
+                                    onChange={(e) => setContent(e.target.value)}
+                                    rows={3}
+                                    placeholder="Bạn thấy bộ phim này thế nào? Chia sẻ tự nhiên như viết status... *"
+                                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 outline-none resize-none leading-relaxed overflow-hidden"
+                                />
+                                <div className="flex items-center justify-end pt-1">
                                     <button
                                         type="button"
                                         onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-amber-300 transition"
+                                        title="Chọn biểu tượng"
+                                        aria-label="Chọn biểu tượng"
+                                        className={`p-1.5 rounded-full transition ${
+                                            showEmojiPicker
+                                                ? 'bg-amber-500/20 text-amber-300'
+                                                : 'text-gray-400 hover:text-amber-300 hover:bg-white/10'
+                                        }`}
                                     >
-                                        <FaSmile /> Chèn Icon
+                                        <FaSmile size={18} />
                                     </button>
                                 </div>
-
                                 {showEmojiPicker && (
-                                    <div className="mb-2 p-2.5 rounded-xl bg-black/60 border border-white/15 grid grid-cols-8 gap-1.5 animate-fade-in">
+                                    <div className="mt-2 pt-2 border-t border-white/10 grid grid-cols-8 gap-1 animate-fade-in">
                                         {QUICK_EMOJIS.map((em, idx) => (
                                             <button
                                                 key={idx}
@@ -1144,15 +1169,6 @@ const Forum = () => {
                                         ))}
                                     </div>
                                 )}
-
-                                <textarea
-                                    ref={textareaRef}
-                                    value={content}
-                                    onChange={(e) => setContent(e.target.value)}
-                                    rows={5}
-                                    placeholder="Bạn thấy bộ phim này thế nào? Chia sẻ tự nhiên như viết status..."
-                                    className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white placeholder-gray-500 outline-none focus:border-[var(--accent)] resize-none"
-                                />
                             </div>
 
                             {/* SPOILER CHECKBOX */}

@@ -36,12 +36,8 @@ exports.createReview = async (req, res) => {
     try {
         const { movie_slug, movie_name, movie_thumb, rating, feeling, title = '', content, is_spoil } = req.body;
 
-        if (!movie_slug || !movie_name || !content) {
-            return res.status(400).json({ message: 'Vui lòng chọn phim và nhập nội dung cảm nhận.' });
-        }
-
-        if (content.trim().length < 10) {
-            return res.status(400).json({ message: 'Nội dung cảm nhận cần ít nhất 10 ký tự.' });
+        if (!movie_slug || !movie_name || !content || !content.trim()) {
+            return res.status(400).json({ message: 'Vui lòng chọn phim và nhập nội dung bài viết.' });
         }
 
         const insertId = await Review.create(req.user.id, {

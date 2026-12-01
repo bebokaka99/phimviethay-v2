@@ -107,7 +107,7 @@ body {
 
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* --- CÁC CLASS KHÁC GIỮ NGUYÊN --- */
