@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { FaPlay, FaInfoCircle, FaStar } from 'react-icons/fa';
 import { IMG_URL, getMovieDetail } from '../../services/movieService';
@@ -6,7 +6,11 @@ import OptimizedImage from '../common/OptimizedImage';
 
 const HeroSection = ({ movies }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
-    const [heroMovies, setHeroMovies] = useState([]);
+    const [enhancedBySlug, setEnhancedBySlug] = useState({});
+    const heroMovies = useMemo(
+        () => (movies || []).slice(0, 5).map((m) => (enhancedBySlug[m.slug] ? { ...m, ...enhancedBySlug[m.slug] } : m)),
+        [movies, enhancedBySlug]
+    );
     
     // Đồng bộ đồng hồ: các trạng thái tạm dừng tự chuyển
     // (vòng sửa 2, 23/11/2026: BỎ pause-on-hover theo yêu cầu user —
@@ -34,30 +38,52 @@ const HeroSection = ({ movies }) => {
     const slideTimerRef = useRef(null);
     const lastSlideIndexRef = useRef(0);
 
-    // Tối ưu 22/11/2026: hiện hero NGAY bằng dữ liệu danh sách (đã có sẵn
-    // poster/thumb/content), rồi mới gọi 5 API chi tiết ở nền để bổ sung
+    // Tối ưu: hiện hero NGAY bằng dữ liệu danh sách, chỉ fetch ngay chi tiết cho
+    // 2 slide đầu; các slide sau tải lười sau ~1.2s để tránh bắn dồn 5 API lúc mới vào.
     useEffect(() => {
         if (!movies || movies.length === 0) return;
+        let cancelled = false;
         const top5 = movies.slice(0, 5);
-        setHeroMovies(top5);
-        const enhance = async () => {
-            const updatedMovies = await Promise.all(top5.map(async (movie) => {
-                try {
-                    const data = await getMovieDetail(movie.slug);
-                    if (data?.status && data?.movie) {
-                        return {
-                            ...movie,
-                            poster_url: data.movie.poster_url,
-                            tmdb: data.movie.tmdb,
-                            content: data.movie.content
-                        };
-                    }
-                    return movie;
-                } catch (e) { return movie; }
-            }));
-            setHeroMovies(updatedMovies);
+
+        const enhanceSlice = async (sliceMovies) => {
+            const entries = await Promise.all(
+                sliceMovies.map(async (movie) => {
+                    try {
+                        const data = await getMovieDetail(movie.slug);
+                        if (data?.status && data?.movie) {
+                            return [movie.slug, {
+                                poster_url: data.movie.poster_url,
+                                tmdb: data.movie.tmdb,
+                                content: data.movie.content,
+                            }];
+                        }
+                    } catch { /* giữ dữ liệu fallback */ }
+                    return null;
+                })
+            );
+            if (cancelled) return;
+            const valid = entries.filter(Boolean);
+            if (valid.length === 0) return;
+            setEnhancedBySlug((prev) => {
+                const next = { ...prev };
+                valid.forEach(([slugKey, patch]) => { next[slugKey] = patch; });
+                return next;
+            });
         };
-        enhance();
+
+        enhanceSlice(top5.slice(0, 2));
+
+        let restTimer = null;
+        if (top5.length > 2) {
+            restTimer = setTimeout(() => {
+                enhanceSlice(top5.slice(2));
+            }, 1200);
+        }
+
+        return () => {
+            cancelled = true;
+            if (restTimer) clearTimeout(restTimer);
+        };
     }, [movies]);
 
     // Xử lý chuyển slide prev/next

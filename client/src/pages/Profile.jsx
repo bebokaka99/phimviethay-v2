@@ -16,7 +16,7 @@ import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { getFavorites, getCurrentUser, updateProfile, logout, toggleFavorite } from '../services/authService';
 import { getRoleLabel } from '../utils/roleLabel';
 import { HOME_ROWS } from '../config/menuRows';
-import { useTheme, pickStorableTheme } from '../context/ThemeContext';
+import { useTheme, pickStorableTheme, optimizeWallpaperUrl } from '../context/ThemeContext';
 import { calculateLevel, AVATAR_FRAMES } from '../utils/levelUtils';
 import { getPlaylists, getPlaylistMovies, removeMovieFromPlaylist } from '../services/playlistService';
 import { getMenuData } from '../services/movieService';
@@ -149,13 +149,14 @@ const ThemePreviewBox = ({ theme, accent }) => {
         : pb === 'gold' ? { backgroundColor: '#f59e0b' }
         : { backgroundColor: accent };
     const hasBg = Boolean(theme?.bgImage && theme.bgImage.trim());
+    const optimizedPreviewBg = hasBg ? optimizeWallpaperUrl(theme.bgImage) : '';
     const dimRatio = Math.min(0.95, Math.max(0.2, (Number(theme?.bgDim ?? 75) || 75) / 100));
 
     return (
         <div
             className={`p-4 md:p-6 bg-[#0e1422]/90 border border-white/15 ${cardRadiusClass} shadow-2xl relative overflow-hidden backdrop-blur-2xl transition-all bg-cover bg-center`}
             style={hasBg ? {
-                backgroundImage: `linear-gradient(rgba(10, 14, 23, ${dimRatio}), rgba(10, 14, 23, ${Math.min(0.98, dimRatio + 0.08)})), url("${theme.bgImage.trim().replace(/"/g, '%22')}")`
+                backgroundImage: `linear-gradient(rgba(10, 14, 23, ${dimRatio}), rgba(10, 14, 23, ${Math.min(0.98, dimRatio + 0.08)})), url("${optimizedPreviewBg.replace(/"/g, '%22')}")`
             } : undefined}
         >
             {/* Header mô phỏng */}

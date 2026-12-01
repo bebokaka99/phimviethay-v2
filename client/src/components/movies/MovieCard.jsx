@@ -2,7 +2,7 @@ import React, { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { FaPlay, FaStar, FaInfoCircle, FaPlayCircle } from 'react-icons/fa';
-import { IMG_URL, getMovieDetail, fetchEpisodeCurrent } from '../../services/movieService';
+import { IMG_URL, getMovieDetail, fetchEpisodeCurrent, getCachedEpisode, observeCardVisibility } from '../../services/movieService';
 import OptimizedImage from '../common/OptimizedImage';
 
 // Fix A1 (23/11/2026): chỉ 1 popup hover được mở tại 1 thời điểm — thẻ mới
@@ -50,27 +50,41 @@ const MovieCard = memo(({ movie }) => {
     const displayRating = ratingVal > 0 ? ratingVal.toFixed(1) : null;
     const year = movie.year || null;
 
-    // Real episode: ưu tiên episode_current/episode_name có sẵn (ở Tủ phim hoặc dữ liệu chi tiết).
-    // Nếu chưa có, tự động queue fetch ngầm từ API chi tiết vsmov để hiển thị chính xác "Tập 11", "Tập 22", "Hoàn Tất" v.v.
-    const [realEpisode, setRealEpisode] = useState(movie.episode_current || movie.episode_name || null);
+    // Real episode: ưu tiên cache/episode có sẵn; nếu thiếu hoặc cần làm mới (Tủ phim/Profile)
+    // chỉ queue API chi tiết khi card sắp lọt vào màn hình để tránh bắn hàng chục request ngầm.
+    const [realEpisode, setRealEpisode] = useState(
+        () => getCachedEpisode(movie.slug) || movie.episode_current || movie.episode_name || null
+    );
 
     useEffect(() => {
+        const cached = getCachedEpisode(movie.slug);
         const initialEp = movie.episode_current || movie.episode_name || null;
-        if (initialEp) {
-            setRealEpisode(initialEp);
-        }
 
-        // Ở Profile / Tủ phim, dữ liệu DB chỉ là ảnh chụp cũ lúc lưu -> luôn fetch ngầm số tập mới nhất từ API
-        if (initialEp && !movie.refreshEpisode) {
+        if (cached) {
+            setRealEpisode(cached);
+            if (!movie.refreshEpisode) return;
+            // Đã có cache tươi trong TTL -> không cần gọi API lại
             return;
         }
 
-        const unsubscribe = fetchEpisodeCurrent(movie.slug, (ep) => {
-            if (ep) setRealEpisode(ep);
+        if (initialEp) {
+            setRealEpisode(initialEp);
+            if (!movie.refreshEpisode) return;
+        }
+
+        let cancelled = false;
+        let unsubscribeFetch = null;
+        const unobserve = observeCardVisibility(cardRef.current, () => {
+            if (cancelled) return;
+            unsubscribeFetch = fetchEpisodeCurrent(movie.slug, (ep) => {
+                if (!cancelled && ep) setRealEpisode(ep);
+            });
         });
 
         return () => {
-            if (unsubscribe) unsubscribe();
+            cancelled = true;
+            if (unobserve) unobserve();
+            if (unsubscribeFetch) unsubscribeFetch();
         };
     }, [movie.slug, movie.episode_current, movie.episode_name, movie.refreshEpisode]);
 

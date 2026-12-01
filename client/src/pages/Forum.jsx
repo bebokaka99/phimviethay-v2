@@ -395,7 +395,7 @@ const Forum = () => {
                     {/* === CỘT TRÁI: THÔNG TIN CÁ NHÂN & BỘ LỌC FEED === */}
                     <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
                         {/* Card hồ sơ cá nhân */}
-                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                             {currentUser ? (
                                 <div>
                                     <div className="flex items-center gap-3 mb-3">
@@ -459,7 +459,7 @@ const Forum = () => {
                         </div>
 
                         {/* Menu Lọc Bảng Tin */}
-                        <div className="bg-black/40 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/50 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-sm">
                             <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                                 Bảng tin cộng đồng
                             </p>
@@ -510,7 +510,7 @@ const Forum = () => {
                         </div>
 
                         {/* Lối tắt tiện ích */}
-                        <div className="bg-black/40 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/50 border border-white/10 rounded-2xl p-2 shadow-xl backdrop-blur-sm">
                             <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                                 Lối tắt nhanh
                             </p>
@@ -561,7 +561,7 @@ const Forum = () => {
                         </div>
 
                         {/* HỘP ĐĂNG BÀI KIỂU FACEBOOK (COMPOSER BAR) */}
-                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                             <div className="flex items-center gap-3 pb-3 border-b border-white/10">
                                 <UserAvatar user={currentUser} className="w-10 h-10" />
                                 <button
@@ -617,7 +617,7 @@ const Forum = () => {
                                 <p className="text-xs">Đang tải bảng tin cộng đồng...</p>
                             </div>
                         ) : reviews.length === 0 ? (
-                            <div className="py-16 text-center bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl p-8">
+                            <div className="py-16 text-center bg-black/50 backdrop-blur-sm border border-white/10 rounded-2xl p-8">
                                 <FaLayerGroup className="text-4xl text-gray-600 mx-auto mb-3" />
                                 <h3 className="text-base font-bold text-gray-200 mb-1">Chưa có bài viết nào</h3>
                                 <p className="text-xs text-gray-500 mb-5">
@@ -640,7 +640,7 @@ const Forum = () => {
                                     return (
                                         <article
                                             key={rev.id}
-                                            className="bg-black/40 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-xl transition hover:border-white/20"
+                                            className="bg-black/50 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-sm transition hover:border-white/20"
                                         >
                                             {/* HEADER BÀI VIẾT KIỂU FACEBOOK */}
                                             <div className="flex items-start justify-between gap-3 mb-3">
@@ -818,7 +818,7 @@ const Forum = () => {
                     {/* === CỘT PHẢI: TOP BXH EXP + PHIM BÀN LUẬN + PHIM ĐỀ XUẤT === */}
                     <aside className="lg:col-span-3 min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto scrollbar-hide space-y-4 pb-4">
                         {/* 1. BẢNG XẾP HẠNG MỌT PHIM (TOP EXP) */}
-                        <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                        <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                             <h3 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2 mb-3">
                                 <FaTrophy /> Top BXH Mọt Phim
                             </h3>
@@ -852,7 +852,7 @@ const Forum = () => {
 
                         {/* 2. PHIM ĐANG ĐƯỢC BÀN LUẬN NHIỀU */}
                         {highlights.hotMovies.length > 0 && (
-                            <div className="bg-black/40 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+                            <div className="bg-black/50 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
                                 <h3 className="text-xs font-black uppercase tracking-wider text-orange-400 flex items-center gap-2 mb-3">
                                     <FaFire /> Phim Bàn Luận Nhiều
                                 </h3>
@@ -894,7 +894,7 @@ const Forum = () => {
                         )}
 
                         {/* 3. PHIM ĐỀ XUẤT — Tái sử dụng thiết kế banner + lưới 2 cột MovieCard */}
-                        <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
+                        <div className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
                             {(() => {
                                 const theme = SECTION_THEMES['phim-le'] || SECTION_THEMES['default'];
                                 const bannerBg = recommendedMovies[0]?.poster_url || recommendedMovies[0]?.thumb_url || '';

@@ -81,33 +81,41 @@
   background: var(--accent);
 }
 
-/* --- 2. NỀN TỔNG THỂ (GRADIENT THEO ACCENT CỦA THEME) --- */
+/* --- 2. NỀN TỔNG THỂ (GRADIENT THEO ACCENT HOẶC ẢNH NỀN TÙY CHỈNH) --- */
+html {
+  background-color: var(--bg);
+}
+
 body {
   margin: 0;
   padding: 0;
   color: var(--text);
   font-size: var(--font-size-base);
-
-  /* MÀU NỀN CHÍNH: theo theme (preset crimson mặc định: #0a0e17).
-     Ánh sáng trên cùng + chuyển nền đều pha theo màu accent nên đổi
-     preset là cả nền site đổi theo, chữ vẫn đọc được nhờ auto-contrast. */
-  background-color: var(--bg);
-
-  background-image:
-    /* Lớp 1: Ánh sáng accent ở trên cùng (Sáng) */
-    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 15%, transparent) 0%, transparent 40%),
-
-    /* Lớp 2: Chuyển màu từ accent thẫm -> nền theme (Chính) */
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, var(--bg)) 0%, var(--bg) 100%);
-
-  /* Cố định nền để khi cuộn nội dung trôi qua rất đẹp */
-  background-attachment: fixed;
-  background-size: cover;
-  background-repeat: no-repeat;
-
+  background-color: transparent;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+/* Tách nền cố định sang layer GPU riêng (thay background-attachment: fixed trên body)
+   để khi cuộn trình duyệt không phải vẽ lại toàn màn hình mỗi frame. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-image: var(
+    --app-bg-image,
+    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 15%, transparent) 0%, transparent 40%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, var(--bg)) 0%, var(--bg) 100%)
+  );
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 /* --- CÁC CLASS KHÁC GIỮ NGUYÊN --- */

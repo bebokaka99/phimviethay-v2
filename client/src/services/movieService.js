@@ -22,23 +22,84 @@ export let DYNAMIC_CDN = '';
 const PLACEHOLDER = 'https://placehold.co/300x450?text=No+Image';
 
 // --- EPISODE CACHE & QUEUE FETCHER ---
-const EP_CACHE_KEY = 'pvh_episode_cache_v1';
+const EP_CACHE_KEY = 'pvh_episode_cache_v2';
+const EP_CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
+const MAX_EP_CACHE_ENTRIES = 500;
 const episodeCache = new Map();
 
 try {
-    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(EP_CACHE_KEY) : null;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(EP_CACHE_KEY) : null;
     if (raw) {
         const parsed = JSON.parse(raw);
-        Object.entries(parsed).forEach(([k, v]) => episodeCache.set(k, v));
+        const now = Date.now();
+        Object.entries(parsed).forEach(([k, v]) => {
+            if (v && typeof v === 'object' && v.ep && (now - Number(v.ts || 0) < EP_CACHE_TTL_MS)) {
+                episodeCache.set(k, v);
+            }
+        });
     }
 } catch { /* Bỏ qua nếu storage không hỗ trợ */ }
 
+let persistEpTimer = null;
 const persistEpCache = () => {
-    try {
-        if (typeof sessionStorage === 'undefined') return;
-        const obj = Object.fromEntries(episodeCache);
-        sessionStorage.setItem(EP_CACHE_KEY, JSON.stringify(obj));
-    } catch { /* Bỏ qua nếu storage đầy */ }
+    if (persistEpTimer) return;
+    persistEpTimer = setTimeout(() => {
+        persistEpTimer = null;
+        try {
+            if (typeof localStorage === 'undefined') return;
+            while (episodeCache.size > MAX_EP_CACHE_ENTRIES) {
+                const oldestKey = episodeCache.keys().next().value;
+                episodeCache.delete(oldestKey);
+            }
+            const obj = Object.fromEntries(episodeCache);
+            localStorage.setItem(EP_CACHE_KEY, JSON.stringify(obj));
+        } catch { /* Bỏ qua nếu storage đầy */ }
+    }, 300);
+};
+
+export const getCachedEpisode = (slug) => {
+    if (!slug) return null;
+    const cleanSlug = slug.replace(/^player-/, '');
+    const entry = episodeCache.get(cleanSlug);
+    if (!entry) return null;
+    if (Date.now() - Number(entry.ts || 0) >= EP_CACHE_TTL_MS) {
+        episodeCache.delete(cleanSlug);
+        return null;
+    }
+    return entry.ep || null;
+};
+
+// Dùng chung 1 IntersectionObserver cho tất cả MovieCard để chỉ fetch tập khi sắp vào khung nhìn
+const cardVisibilityCallbacks = new WeakMap();
+let sharedCardObserver = null;
+
+export const observeCardVisibility = (el, onVisible) => {
+    if (!el || typeof IntersectionObserver === 'undefined') {
+        onVisible();
+        return () => {};
+    }
+    if (!sharedCardObserver) {
+        sharedCardObserver = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (!entry.isIntersecting) return;
+                    const cb = cardVisibilityCallbacks.get(entry.target);
+                    if (cb) {
+                        cardVisibilityCallbacks.delete(entry.target);
+                        sharedCardObserver?.unobserve(entry.target);
+                        cb();
+                    }
+                });
+            },
+            { rootMargin: '250px' }
+        );
+    }
+    cardVisibilityCallbacks.set(el, onVisible);
+    sharedCardObserver.observe(el);
+    return () => {
+        cardVisibilityCallbacks.delete(el);
+        sharedCardObserver?.unobserve(el);
+    };
 };
 
 const notifyEpListeners = (slug, ep) => {
@@ -66,7 +127,7 @@ const processEpQueue = () => {
             .then((response) => {
                 const resData = response.data;
                 const ep = resData?.movie?.episode_current || 'Full';
-                episodeCache.set(slug, ep);
+                episodeCache.set(slug, { ep, ts: Date.now() });
                 persistEpCache();
                 notifyEpListeners(slug, ep);
             })
@@ -74,12 +135,13 @@ const processEpQueue = () => {
                 nguoncClient.get(`/film/${slug}`)
                     .then((resN) => {
                         const ep = resN.data?.movie?.current_episode || 'Full';
-                        episodeCache.set(slug, ep);
+                        episodeCache.set(slug, { ep, ts: Date.now() });
                         persistEpCache();
                         notifyEpListeners(slug, ep);
                     })
                     .catch(() => {
-                        episodeCache.set(slug, 'Full');
+                        episodeCache.set(slug, { ep: 'Full', ts: Date.now() });
+                        persistEpCache();
                     });
             })
             .finally(() => {
@@ -93,8 +155,9 @@ export const fetchEpisodeCurrent = (slug, onLoaded) => {
     if (!slug) return () => {};
     const cleanSlug = slug.replace(/^player-/, '');
 
-    if (episodeCache.has(cleanSlug)) {
-        onLoaded(episodeCache.get(cleanSlug));
+    const cached = getCachedEpisode(cleanSlug);
+    if (cached) {
+        onLoaded(cached);
         return () => {};
     }
 

@@ -53,7 +53,7 @@ const PLAYER_FONTS_CSS = '/vendor/fonts/player-fonts.css';
 // compat tối thiểu cho class Bootstrap mà origin.js dùng — xem mục [B].
 const PLAYER_GUARD_CSS = `
 html{height:auto !important;overflow:visible !important;-webkit-text-size-adjust:100% !important;scroll-behavior:auto !important}
-body{height:auto !important;overflow-x:hidden !important;overflow-y:visible !important;background-color:var(--bg) !important;background-image:linear-gradient(to bottom,color-mix(in srgb,var(--accent) 15%,transparent) 0%,transparent 40%),linear-gradient(180deg,color-mix(in srgb,var(--accent) 18%,var(--bg)) 0%,var(--bg) 100%) !important;background-attachment:fixed !important;background-size:cover !important;background-repeat:no-repeat !important;color:var(--text) !important;font-size:var(--font-size-base) !important;font-family:'Inter',system-ui,-apple-system,sans-serif !important}
+body{height:auto !important;overflow-x:hidden !important;overflow-y:visible !important;background:transparent !important;color:var(--text) !important;font-size:var(--font-size-base) !important;font-family:'Inter',system-ui,-apple-system,sans-serif !important}
 body :not(#rp-player):not(#rp-player *){-webkit-user-select:auto;user-select:auto}
 #root a:not(#rp-player a){color:inherit !important;text-decoration:inherit !important}
 #root a:not(#rp-player a):hover{color:inherit !important}
@@ -1124,7 +1124,7 @@ const WatchMovie = () => {
 
             {!isLightOff && (
                 <div className="fixed inset-0 z-0 pointer-events-none">
-                    <div className="absolute inset-0 bg-cover bg-center opacity-20 blur-[120px] scale-110 transition-all duration-1000" style={{ backgroundImage: `url(${bgImage})` }} />
+                    <div className="absolute inset-0 bg-cover bg-center opacity-20 blur-2xl scale-105 transition-all duration-1000" style={{ backgroundImage: `url(${bgImage})` }} />
                     <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/80 to-black z-10" />
                 </div>
             )}
@@ -1307,8 +1307,8 @@ const WatchMovie = () => {
 
                         {!isLightOff && (
                             <div className="mt-8 space-y-8 px-4 md:px-0">
-                                <div className="bg-black/40 p-6 md:p-8 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl relative overflow-hidden">
-                                    <div className="absolute top-0 right-0 -mt-20 -mr-20 w-64 h-64 bg-red-600/10 rounded-full blur-[80px] pointer-events-none"></div>
+                                <div className="bg-black/50 p-6 md:p-8 rounded-2xl border border-white/10 backdrop-blur-sm shadow-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 -mt-20 -mr-20 w-64 h-64 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(220, 38, 38, 0.16) 0%, transparent 70%)' }}></div>
                                     <h1 className="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-300 mb-4">{movie.name}</h1>
                                     <div className="flex flex-wrap items-center gap-3 text-sm mb-5">
                                         <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white px-3 py-1 rounded-md font-bold text-xs shadow-lg shadow-red-900/20 uppercase tracking-wider">{movie.quality || 'HD'}</span>
@@ -1334,7 +1334,7 @@ const WatchMovie = () => {
 
                     {!isTheater && !isLightOff && (
                         <div className={`w-full lg:w-[28%] flex flex-col gap-6 transition-all duration-700 ${isLightOff ? 'opacity-20 blur-sm' : 'opacity-100'} px-4 md:px-0`}>
-                            <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden flex flex-col max-h-[500px] shadow-2xl">
+                            <div className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden flex flex-col max-h-[500px] shadow-2xl">
                                 <div className="p-4 bg-white/5 border-b border-white/10 flex flex-col gap-3">
                                     <div className="flex justify-between items-center">
                                         <h3 className="font-bold text-white flex items-center gap-2 text-sm uppercase tracking-wider"><FaList className="text-[var(--accent)]" /> Chọn Tập</h3>
@@ -1427,7 +1427,7 @@ const WatchMovie = () => {
                                 Vị trí (sidebar phải, dưới panel chọn tập), lazy
                                 load + logic fetch (random page 1–5, xáo trộn)
                                 giữ nguyên, không sửa. */}
-                            <div ref={relatedSectionRef} className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
+                            <div ref={relatedSectionRef} className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
                                 {(() => {
                                     const catSlug = movie.category?.[0]?.slug;
                                     const theme = SECTION_THEMES[catSlug] || SECTION_THEMES['default'];
@@ -1476,7 +1476,7 @@ const WatchMovie = () => {
                             </div>
 
                             {casts.length > 0 && (
-                                <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
+                                <div className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
                                     <div className="p-4 bg-white/5 border-b border-white/10"><h3 className="font-bold text-white flex items-center gap-2 text-sm uppercase tracking-wider"><FaUsers className="text-[var(--accent)]" /> Diễn viên</h3></div>
                                     <div className="p-3 max-h-[350px] overflow-y-auto custom-scrollbar bg-black/20">
                                         <div className="grid grid-cols-2 gap-3">

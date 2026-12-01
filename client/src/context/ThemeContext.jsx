@@ -233,6 +233,20 @@ export function resolveTheme(raw) {
     };
 }
 
+/** Nén & giới hạn kích thước ảnh nền Cloudinary khi render để giảm lag & băng thông. */
+export function optimizeWallpaperUrl(url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('res.cloudinary.com/') && trimmed.includes('/image/upload/')) {
+        return trimmed.replace(
+            /(\/image\/upload\/)(?!(?:[^/]*,)?(?:w_\d+|q_auto|f_auto)[,/])/i,
+            '$1w_1920,q_auto,f_auto/'
+        );
+    }
+    return trimmed;
+}
+
 /** Áp theme đã resolve lên toàn trang (live preview). */
 export function applyTheme(resolved) {
     if (typeof document === 'undefined') return;
@@ -262,19 +276,22 @@ export function applyTheme(resolved) {
     el.setAttribute('data-animations', resolved.animations === false ? 'off' : 'on');
     el.setAttribute('data-glass', resolved.glass === false ? 'off' : 'on');
 
-    // Hình nền chính tùy chỉnh của trang (upload Cloudinary hoặc URL)
+    // Hình nền chính tùy chỉnh của trang (áp lên CSS var --app-bg-image cho layer cố định body::before)
+    const bgImg = optimizeWallpaperUrl(resolved.bgImage);
+    if (bgImg && /^(https?:\/\/|\/|data:image\/)/i.test(bgImg)) {
+        const dimVal = Number(resolved.bgDim ?? 75);
+        const dim = Math.min(0.95, Math.max(0.2, (Number.isNaN(dimVal) ? 75 : dimVal) / 100));
+        const safeUrl = bgImg.replace(/"/g, '%22');
+        el.style.setProperty(
+            '--app-bg-image',
+            `linear-gradient(rgba(10, 14, 23, ${dim}), rgba(10, 14, 23, ${Math.min(0.98, dim + 0.08)})), url("${safeUrl}")`
+        );
+    } else {
+        el.style.removeProperty('--app-bg-image');
+    }
     if (document.body) {
-        const bgImg = typeof resolved.bgImage === 'string' ? resolved.bgImage.trim() : '';
-        if (bgImg && /^(https?:\/\/|\/|data:image\/)/i.test(bgImg)) {
-            const dimVal = Number(resolved.bgDim ?? 75);
-            const dim = Math.min(0.95, Math.max(0.2, (Number.isNaN(dimVal) ? 75 : dimVal) / 100));
-            const safeUrl = bgImg.replace(/"/g, '%22');
-            document.body.style.backgroundImage = `linear-gradient(rgba(10, 14, 23, ${dim}), rgba(10, 14, 23, ${Math.min(0.98, dim + 0.08)})), url("${safeUrl}")`;
-            document.body.style.backgroundPosition = 'center center';
-        } else {
-            document.body.style.backgroundImage = '';
-            document.body.style.backgroundPosition = '';
-        }
+        document.body.style.backgroundImage = '';
+        document.body.style.backgroundPosition = '';
     }
 }
 
