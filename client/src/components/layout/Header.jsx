@@ -9,6 +9,7 @@ import { getCurrentUser, logout, getMe } from '../../services/authService';
 import { LIST_ITEMS, POPULAR_GENRES, POPULAR_COUNTRIES, POPULAR_SEARCHES, HIDDEN_GENRE_SLUGS, HIDDEN_COUNTRY_SLUGS } from '../../config/menuRows';
 import Logo from '../common/Logo';
 import UserAvatar from '../common/UserAvatar';
+import NotificationBell from '../common/NotificationBell';
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll';
 
 const HISTORY_KEY = 'phimviethay_recent_searches';
@@ -434,6 +435,7 @@ const Header = () => {
                             </div>
                         )}
                         </div>
+                        <NotificationBell user={user} />
                         {user ? (
                             <div className="relative cursor-pointer py-2" ref={userMenuRef} onMouseEnter={() => scheduleOpenMenu('user')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
                                 <button onClick={openUserMenu} aria-expanded={openMenu === 'user'} aria-haspopup="true" className="flex items-center gap-2">

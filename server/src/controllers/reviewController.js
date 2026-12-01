@@ -1,4 +1,6 @@
 const Review = require('../models/Review');
+const Notification = require('../models/Notification');
+const db = require('../config/database');
 
 exports.getReviews = async (req, res) => {
     try {
@@ -67,6 +69,34 @@ exports.toggleLike = async (req, res) => {
         if (!reviewId) return res.status(400).json({ message: 'ID không hợp lệ' });
 
         const result = await Review.toggleLike(req.user.id, reviewId);
+
+        if (result?.liked) {
+            Promise.resolve().then(async () => {
+                try {
+                    const [[revRow]] = await db.execute(
+                        'SELECT user_id, movie_name FROM reviews WHERE id = ?',
+                        [reviewId]
+                    );
+                    if (!revRow || Number(revRow.user_id) === Number(req.user.id)) return;
+                    const [[actorRow]] = await db.execute(
+                        'SELECT username, fullname FROM users WHERE id = ?',
+                        [req.user.id]
+                    );
+                    const actorName = actorRow?.fullname || actorRow?.username || 'Một thành viên';
+                    await Notification.create({
+                        userId: revRow.user_id,
+                        actorId: req.user.id,
+                        type: 'review_like',
+                        title: 'Đã thích bài viết của bạn',
+                        message: `${actorName} đã thích bài đánh giá phim «${revRow.movie_name}» của bạn.`,
+                        link: `/dien-dan?post=${reviewId}`,
+                        dedupeKey: `review_like:${reviewId}:u${req.user.id}`,
+                        meta: { review_id: reviewId, movie_name: revRow.movie_name },
+                    });
+                } catch { /* Bỏ qua lỗi tạo thông báo */ }
+            });
+        }
+
         res.json(result);
     } catch (error) {
         console.error('Error toggling like review:', error);

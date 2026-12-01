@@ -66,6 +66,7 @@ app.use('/api/user', require('./src/routes/userRoutes'));
 app.use('/api/playlists', require('./src/routes/playlistRoutes'));
 app.use('/api/reviews', require('./src/routes/reviewRoutes'));
 app.use('/api/comments', require('./src/routes/commentRoutes'));
+app.use('/api/notifications', require('./src/routes/notificationRoutes'));
 app.use('/api/admin', require('./src/routes/adminRoutes'));
 app.use('/api/analytics', require('./src/routes/analyticsRoutes'));
 app.use('/api/views', require('./src/routes/viewsRoutes')); // Public: đếm lượt xem, không cần login
@@ -78,6 +79,8 @@ app.use((err, req, res, next) => {
 });
 
 initSocket(server, allowedOrigins);
+
+require('./src/models/Notification').ensureTable();
 
 server.listen(PORT, () => {
     console.log(`🚀 Server ready at port ${PORT}`);

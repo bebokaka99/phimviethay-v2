@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import {
     FaStar, FaHeart, FaRegHeart, FaTrashAlt, FaSearch, FaCheckCircle,
@@ -81,6 +81,10 @@ const Forum = () => {
     // Interactive post states
     const [revealedSpoilers, setRevealedSpoilers] = useState(new Set());
     const [openComments, setOpenComments] = useState({}); // { [reviewId]: boolean }
+    const [highlightedPostId, setHighlightedPostId] = useState(null);
+    const [searchParams] = useSearchParams();
+    const targetPostParam = parseInt(searchParams.get('post') || '', 10) || null;
+    const shouldOpenCommentsParam = searchParams.get('openComments') === '1';
 
     // Modal state
     const [showModal, setShowModal] = useState(false);
@@ -182,6 +186,29 @@ const Forum = () => {
             targetMovieSlug: filterMovie?.slug || ''
         });
     }, [fetchReviewsList, sort, page, onlyMine, filterMovie]);
+
+    // Tự động cuộn & mở bình luận khi bấm từ thông báo (/dien-dan?post=<id>)
+    useEffect(() => {
+        if (loading || !targetPostParam || reviews.length === 0) return;
+        const found = reviews.some((r) => Number(r.id) === Number(targetPostParam));
+        if (!found) return;
+
+        setHighlightedPostId(targetPostParam);
+        if (shouldOpenCommentsParam) {
+            setOpenComments((prev) => ({ ...prev, [targetPostParam]: true }));
+        }
+        const scrollTimer = setTimeout(() => {
+            document.getElementById(`forum-post-${targetPostParam}`)?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+            });
+        }, 120);
+        const clearTimer = setTimeout(() => setHighlightedPostId(null), 4000);
+        return () => {
+            clearTimeout(scrollTimer);
+            clearTimeout(clearTimer);
+        };
+    }, [loading, reviews, targetPostParam, shouldOpenCommentsParam]);
 
     // Nạp lịch sử xem gần đây khi mở modal viết bài
     useEffect(() => {
@@ -334,8 +361,9 @@ const Forum = () => {
             setPage(1);
             showToast('Đã đăng bài lên cộng đồng! (+5 EXP 🎉)');
 
-            // Đồng bộ lại EXP user + feed + sidebar
+            // Đồng bộ lại EXP user + feed + sidebar + chuông thông báo (nếu lên cấp)
             getMe().then((u) => { if (u) setCurrentUser(u); }).catch(() => {});
+            window.dispatchEvent(new Event('pvh:notifications-updated'));
             fetchReviewsList({ targetSort: sort, targetPage: 1, targetMine: onlyMine, targetMovieSlug: filterMovie?.slug || '' });
             fetchSidebarData();
         } catch (err) {
@@ -639,8 +667,13 @@ const Forum = () => {
 
                                     return (
                                         <article
+                                            id={`forum-post-${rev.id}`}
                                             key={rev.id}
-                                            className="bg-black/50 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-sm transition hover:border-white/20"
+                                            className={`bg-black/50 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-sm transition hover:border-white/20 border ${
+                                                Number(highlightedPostId) === Number(rev.id)
+                                                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/60'
+                                                    : 'border-white/10'
+                                            }`}
                                         >
                                             {/* HEADER BÀI VIẾT KIỂU FACEBOOK */}
                                             <div className="flex items-start justify-between gap-3 mb-3">

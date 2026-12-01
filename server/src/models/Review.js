@@ -77,8 +77,11 @@ class Review {
         ]);
 
         // Cộng 5 EXP cho người viết đánh giá (tự động, ngầm)
+        // Tự động cộng +5 EXP cho tác giả và kiểm tra thông báo lên cấp / khung mới
         try {
-            await db.execute('UPDATE users SET exp = exp + 5 WHERE id = ?', [userId]);
+            const Notification = require('./Notification');
+            const { awardExpAndNotify } = require('../utils/levelUtils');
+            await awardExpAndNotify(userId, 5, Notification);
         } catch { /* Bỏ qua lỗi cộng exp */ }
 
         return result.insertId;
