@@ -380,13 +380,8 @@ const Header = () => {
                                 </div>
                             </li>
                             <li>
-                                <NavLink to="/dien-dan" className={({ isActive }) => `px-3 py-2 flex items-center gap-1.5 rounded-lg transition-all relative ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
-                                    {({ isActive }) => (
-                                        <>
-                                            <FaComments className="text-xs text-[var(--accent)]" /> <span>Diễn đàn</span>
-                                            <span className={underlineClass(isActive)} />
-                                        </>
-                                    )}
+                                <NavLink to="/dien-dan" className={({ isActive }) => `relative px-4 py-2 rounded-lg transition block ${isActive ? 'text-white' : 'text-gray-300 hover:text-white hover:bg-white/5'}`}>
+                                    {({ isActive }) => (<>Diễn đàn<span className={underlineClass(isActive)} /></>)}
                                 </NavLink>
                             </li>
                             <li>

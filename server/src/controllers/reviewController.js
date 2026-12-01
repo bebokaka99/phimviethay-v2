@@ -2,12 +2,14 @@ const Review = require('../models/Review');
 
 exports.getReviews = async (req, res) => {
     try {
-        const { sort, movie_slug, page, limit } = req.query;
+        const { sort, movie_slug, mine, page, limit } = req.query;
         const currentUserId = req.user?.id || 0;
+        const filterUserId = (mine === 'true' || mine === '1') && currentUserId ? currentUserId : null;
 
         const data = await Review.getAll({
             sort,
             movie_slug,
+            user_id: filterUserId,
             page,
             limit,
             currentUserId
@@ -20,20 +22,26 @@ exports.getReviews = async (req, res) => {
     }
 };
 
+exports.getHighlights = async (req, res) => {
+    try {
+        const data = await Review.getHighlights();
+        res.json(data);
+    } catch (error) {
+        console.error('Error getting forum highlights:', error);
+        res.status(500).json({ message: 'Lỗi tải dữ liệu nổi bật.' });
+    }
+};
+
 exports.createReview = async (req, res) => {
     try {
-        const { movie_slug, movie_name, movie_thumb, rating, title, content, is_spoil } = req.body;
+        const { movie_slug, movie_name, movie_thumb, rating, feeling, title = '', content, is_spoil } = req.body;
 
-        if (!movie_slug || !movie_name || !title || !content) {
-            return res.status(400).json({ message: 'Vui lòng điền đầy đủ thông tin đánh giá.' });
+        if (!movie_slug || !movie_name || !content) {
+            return res.status(400).json({ message: 'Vui lòng chọn phim và nhập nội dung cảm nhận.' });
         }
 
-        if (title.trim().length < 5) {
-            return res.status(400).json({ message: 'Tiêu đề đánh giá cần ít nhất 5 ký tự.' });
-        }
-
-        if (content.trim().length < 20) {
-            return res.status(400).json({ message: 'Nội dung đánh giá cần ít nhất 20 ký tự để đảm bảo chất lượng.' });
+        if (content.trim().length < 10) {
+            return res.status(400).json({ message: 'Nội dung cảm nhận cần ít nhất 10 ký tự.' });
         }
 
         const insertId = await Review.create(req.user.id, {
@@ -41,18 +49,19 @@ exports.createReview = async (req, res) => {
             movie_name,
             movie_thumb,
             rating,
+            feeling,
             title,
             content,
             is_spoil
         });
 
         res.status(201).json({
-            message: 'Đăng đánh giá thành công! (+5 EXP)',
+            message: 'Đăng bài thành công! (+5 EXP)',
             reviewId: insertId
         });
     } catch (error) {
         console.error('Error creating review:', error);
-        res.status(500).json({ message: 'Không thể tạo bài đánh giá, vui lòng thử lại sau.' });
+        res.status(500).json({ message: 'Không thể đăng bài viết, vui lòng thử lại sau.' });
     }
 };
 
@@ -76,12 +85,12 @@ exports.deleteReview = async (req, res) => {
 
         const success = await Review.delete(reviewId, req.user.id, req.user.role);
         if (!success) {
-            return res.status(403).json({ message: 'Bạn không có quyền xóa bài đánh giá này.' });
+            return res.status(403).json({ message: 'Bạn không có quyền xóa bài viết này.' });
         }
 
-        res.json({ message: 'Đã xóa bài đánh giá thành công.' });
+        res.json({ message: 'Đã xóa bài viết thành công.' });
     } catch (error) {
         console.error('Error deleting review:', error);
-        res.status(500).json({ message: 'Lỗi xóa bài đánh giá.' });
+        res.status(500).json({ message: 'Lỗi xóa bài viết.' });
     }
 };

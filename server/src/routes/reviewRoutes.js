@@ -17,6 +17,7 @@ const optionalAuth = (req, res, next) => {
 };
 
 router.get('/', optionalAuth, reviewController.getReviews);
+router.get('/highlights', reviewController.getHighlights);
 router.post('/', verifyToken, reviewController.createReview);
 router.post('/:id/like', verifyToken, reviewController.toggleLike);
 router.delete('/:id', verifyToken, reviewController.deleteReview);

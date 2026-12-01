@@ -33,7 +33,7 @@ const timeAgo = (dateString) => {
     return date.toLocaleDateString('vi-VN');
 };
 
-const CommentSection = ({ movieSlug, episodeSlug }) => {
+const CommentSection = ({ movieSlug, episodeSlug, compact = false, onCountChange }) => {
     // State quản lý dữ liệu
     const [comments, setComments] = useState([]);
     const [user, setUser] = useState(getCurrentUser());
@@ -53,7 +53,9 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
 
     const loadComments = async () => {
         const data = await getComments(movieSlug, episodeSlug);
-        setComments(data);
+        const list = Array.isArray(data) ? data : [];
+        setComments(list);
+        onCountChange?.(list.length);
     };
 
     const toggleReplyVisibility = (commentId) => {
@@ -84,7 +86,9 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
             };
             
             const newComments = await addComment(payload);
-            setComments(newComments);
+            const list = Array.isArray(newComments) ? newComments : [];
+            setComments(list);
+            onCountChange?.(list.length);
 
             if (parentId) {
                 setReplyTo(null);
@@ -144,17 +148,18 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
         const userLvl = calculateLevel(cmt.exp || 0);
         const isStaff = cmt.role === 'admin' || cmt.role === 'super_admin';
 
+        const isSmall = isReply || compact;
         return (
-            <div className={`flex gap-3 group ${isReply ? 'mt-4' : 'mt-6'}`}>
+            <div className={`flex gap-3 group ${isReply ? 'mt-3' : compact ? 'mt-3.5' : 'mt-6'}`}>
                 {/* Avatar */}
-                <div className={`flex-shrink-0 ${isReply ? 'w-7 h-7' : 'w-10 h-10'} relative`}>
-                    <UserAvatar user={cmt} className="w-full h-full" fontSize={isReply ? "text-xs" : "text-sm"} />
+                <div className={`flex-shrink-0 ${isSmall ? 'w-7 h-7' : 'w-10 h-10'} relative`}>
+                    <UserAvatar user={cmt} className="w-full h-full" fontSize={isSmall ? "text-xs" : "text-sm"} />
                 </div>
 
                 <div className="flex-1">
                     {/* Header: Tên user + Cấp/Role + Thời gian */}
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className={`font-bold text-white ${isReply ? 'text-xs' : 'text-sm'} cursor-pointer hover:underline`}>
+                        <span className={`font-bold text-white ${isSmall ? 'text-xs' : 'text-sm'} cursor-pointer hover:underline`}>
                             {cmt.fullname || cmt.username}
                         </span>
                         {isStaff ? (
@@ -170,7 +175,7 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
                     </div>
 
                     {/* Nội dung bình luận */}
-                    <div className={`text-gray-300 leading-relaxed whitespace-pre-wrap ${isReply ? 'text-xs' : 'text-sm'}`}>
+                    <div className={`text-gray-300 leading-relaxed whitespace-pre-wrap ${isSmall ? 'text-xs' : 'text-sm'}`}>
                         {cmt.content.split(' ').map((word, i) =>
                             word.startsWith('@') 
                                 ? <span key={i} className="text-blue-400 hover:underline cursor-pointer mr-1">{word}</span> 
@@ -249,33 +254,58 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
     };
 
     return (
-        <div className="mt-10 max-w-5xl mx-auto">
-            <div className="flex items-center gap-3 mb-6">
-                <h3 className="text-xl font-bold text-white">
-                    Bình luận <span className="text-gray-400 text-lg font-normal">{comments.length}</span>
-                </h3>
-            </div>
+        <div className={compact ? 'pt-3' : 'mt-10 max-w-5xl mx-auto'}>
+            {!compact && (
+                <div className="flex items-center gap-3 mb-6">
+                    <h3 className="text-xl font-bold text-white">
+                        Bình luận <span className="text-gray-400 text-lg font-normal">{comments.length}</span>
+                    </h3>
+                </div>
+            )}
 
             {/* Form nhập bình luận chính */}
-            <div className="flex gap-4 mb-8">
-                <div className="w-10 h-10 flex-shrink-0 relative">
-                    <UserAvatar user={user} className="w-full h-full" />
+            <div className={`flex gap-3 ${compact ? 'mb-4 items-center' : 'gap-4 mb-8'}`}>
+                <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} flex-shrink-0 relative`}>
+                    <UserAvatar user={user} className="w-full h-full" fontSize={compact ? 'text-xs' : 'text-sm'} />
                 </div>
                 <form onSubmit={(e) => handleSubmit(e, null)} className="flex-1">
-                    <div className="relative group">
-                        <textarea
-                            className="w-full bg-transparent border-b border-white/20 text-white placeholder-gray-500 focus:border-white outline-none resize-none h-10 focus:h-24 transition-all duration-300 text-sm py-2"
-                            placeholder="Viết bình luận..."
-                            value={content}
-                            onChange={(e) => setContent(e.target.value)}
-                            onFocus={() => !user && navigate('/login')}
-                        ></textarea>
-                    </div>
-                    {content.trim() && (
-                        <div className="flex justify-end mt-2 animate-fade-in gap-2">
-                            <button type="button" onClick={() => setContent('')} className="text-xs font-bold text-white hover:bg-white/10 px-3 py-2 rounded-full transition">Hủy</button>
-                            <button disabled={loading} className="bg-[#3ea6ff] text-black px-4 py-2 rounded-full text-xs font-bold hover:bg-[#65b8ff] transition shadow-lg disabled:opacity-50 disabled:bg-gray-700 disabled:text-gray-400">Bình luận</button>
+                    {compact ? (
+                        <div className="flex items-center gap-2 bg-white/5 border border-white/10 focus-within:border-white/25 rounded-full px-3.5 py-1.5">
+                            <input
+                                type="text"
+                                className="flex-1 bg-transparent text-white placeholder-gray-400 outline-none text-xs py-1"
+                                placeholder="Viết bình luận công khai..."
+                                value={content}
+                                onChange={(e) => setContent(e.target.value)}
+                                onFocus={() => !user && navigate('/login')}
+                            />
+                            <button
+                                type="submit"
+                                disabled={loading || !content.trim()}
+                                className="text-[var(--accent)] hover:text-white disabled:opacity-30 transition p-1"
+                                title="Gửi bình luận"
+                            >
+                                <FaPaperPlane size={12} />
+                            </button>
                         </div>
+                    ) : (
+                        <>
+                            <div className="relative group">
+                                <textarea
+                                    className="w-full bg-transparent border-b border-white/20 text-white placeholder-gray-500 focus:border-white outline-none resize-none h-10 focus:h-24 transition-all duration-300 text-sm py-2"
+                                    placeholder="Viết bình luận..."
+                                    value={content}
+                                    onChange={(e) => setContent(e.target.value)}
+                                    onFocus={() => !user && navigate('/login')}
+                                ></textarea>
+                            </div>
+                            {content.trim() && (
+                                <div className="flex justify-end mt-2 animate-fade-in gap-2">
+                                    <button type="button" onClick={() => setContent('')} className="text-xs font-bold text-white hover:bg-white/10 px-3 py-2 rounded-full transition">Hủy</button>
+                                    <button disabled={loading} className="bg-[#3ea6ff] text-black px-4 py-2 rounded-full text-xs font-bold hover:bg-[#65b8ff] transition shadow-lg disabled:opacity-50 disabled:bg-gray-700 disabled:text-gray-400">Bình luận</button>
+                                </div>
+                            )}
+                        </>
                     )}
                 </form>
             </div>
@@ -284,6 +314,8 @@ const CommentSection = ({ movieSlug, episodeSlug }) => {
             <div className="space-y-2">
                 {rootComments.length > 0 ? (
                     rootComments.map(cmt => <CommentItem key={cmt.id} cmt={cmt} />)
+                ) : compact ? (
+                    <p className="text-xs text-gray-500 text-center py-3">Chưa có bình luận nào — hãy là người đầu tiên thảo luận!</p>
                 ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-gray-500 border border-dashed border-white/10 rounded-xl bg-white/5">
                         <FaComments className="text-4xl mb-3 opacity-30" />

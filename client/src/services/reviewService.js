@@ -1,14 +1,25 @@
 import axios from './axiosConfig';
 
-export const getReviews = async ({ sort = 'latest', movie_slug = '', page = 1, limit = 15 } = {}) => {
+export const getReviews = async ({ sort = 'latest', movie_slug = '', mine = false, page = 1, limit = 15 } = {}) => {
     try {
         const params = { sort, page, limit };
         if (movie_slug) params.movie_slug = movie_slug;
+        if (mine) params.mine = 'true';
         const res = await axios.get('/reviews', { params });
         return res || { reviews: [], pagination: { total: 0, page: 1, limit: 15, totalPages: 1 } };
     } catch (error) {
         console.error('getReviews Error:', error);
         return { reviews: [], pagination: { total: 0, page: 1, limit: 15, totalPages: 1 } };
+    }
+};
+
+export const getForumHighlights = async () => {
+    try {
+        const res = await axios.get('/reviews/highlights');
+        return res || { topUsers: [], hotMovies: [] };
+    } catch (error) {
+        console.error('getForumHighlights Error:', error);
+        return { topUsers: [], hotMovies: [] };
     }
 };
 
