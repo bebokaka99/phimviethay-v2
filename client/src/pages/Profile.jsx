@@ -16,7 +16,7 @@ import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { getFavorites, getCurrentUser, updateProfile, logout, toggleFavorite } from '../services/authService';
 import { getRoleLabel } from '../utils/roleLabel';
 import { HOME_ROWS } from '../config/menuRows';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, pickStorableTheme } from '../context/ThemeContext';
 import { calculateLevel, AVATAR_FRAMES } from '../utils/levelUtils';
 import { getPlaylists, getPlaylistMovies, removeMovieFromPlaylist } from '../services/playlistService';
 import { getMenuData } from '../services/movieService';
@@ -297,11 +297,13 @@ const AccordionSection = ({ icon: Icon, title, desc, isOpen, onToggle, accent, b
 
 const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, onError }) => {
     const list = presets && presets.length > 0 ? presets : FALLBACK_PRESETS;
+    const cleanSourceTheme = useMemo(() => pickStorableTheme(theme), [theme]);
     
-    // Draft theme state: mọi thay đổi chỉ cập nhật local trước
-    const [draftTheme, setDraftTheme] = useState(() => ({ ...theme }));
+    // Draft theme state: chỉ giữ các trường lưu được (không dính các key suy ra của resolveTheme)
+    const [draftTheme, setDraftTheme] = useState(() => ({ ...cleanSourceTheme }));
     const [customAccent, setCustomAccent] = useState(draftTheme?.accent || '#dc2626');
     const [uploadingBg, setUploadingBg] = useState(false);
+    const [savingTheme, setSavingTheme] = useState(false);
     const bgFileInputRef = useRef(null);
     const [openSections, setOpenSections] = useState({
         palette: true,
@@ -312,6 +314,17 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
         typography: false,
         effects: false
     });
+
+    // Đồng bộ lại draftTheme khi theme tải từ /auth/me hoàn tất
+    const prevSourceJsonRef = useRef(JSON.stringify(cleanSourceTheme));
+    useEffect(() => {
+        const nextJson = JSON.stringify(cleanSourceTheme);
+        if (nextJson !== prevSourceJsonRef.current) {
+            prevSourceJsonRef.current = nextJson;
+            setDraftTheme({ ...cleanSourceTheme });
+            setCustomAccent(cleanSourceTheme?.accent || '#dc2626');
+        }
+    }, [cleanSourceTheme]);
 
     // Menu options cho thêm hàng (thể loại / quốc gia)
     const [availableGenres, setAvailableGenres] = useState([]);
@@ -337,13 +350,13 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
     };
 
     const hasChanges = useMemo(() => {
-        if (!theme || !draftTheme) return false;
+        if (!cleanSourceTheme || !draftTheme) return false;
         const keys = ['preset', 'accent', 'radius', 'buttonShape', 'progressBar', 'fontSize', 'density', 'animations', 'glass', 'bgImage', 'bgDim'];
-        const changedBasic = keys.some(k => draftTheme[k] !== theme[k]);
-        const changedHidden = JSON.stringify(draftTheme.hiddenRows || []) !== JSON.stringify(theme.hiddenRows || []);
-        const changedCustom = JSON.stringify(draftTheme.customRows || null) !== JSON.stringify(theme.customRows || null);
+        const changedBasic = keys.some(k => draftTheme[k] !== cleanSourceTheme[k]);
+        const changedHidden = JSON.stringify(draftTheme.hiddenRows || []) !== JSON.stringify(cleanSourceTheme.hiddenRows || []);
+        const changedCustom = JSON.stringify(draftTheme.customRows || null) !== JSON.stringify(cleanSourceTheme.customRows || null);
         return changedBasic || changedHidden || changedCustom;
-    }, [draftTheme, theme]);
+    }, [draftTheme, cleanSourceTheme]);
 
     const handleUploadWallpaper = async (e) => {
         const file = e.target.files?.[0];
@@ -441,14 +454,23 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
         });
     };
 
-    const handleSaveTheme = () => {
-        setTheme(draftTheme);
-        if (onSave) onSave('Đã lưu và áp dụng giao diện thành công!');
+    const handleSaveTheme = async () => {
+        setSavingTheme(true);
+        try {
+            const payload = pickStorableTheme(draftTheme);
+            await setTheme(payload, { immediate: true });
+            if (onSave) onSave('Đã lưu và đồng bộ giao diện theo tài khoản thành công!');
+        } catch (err) {
+            const msg = err?.response?.data?.message || err?.message || 'Không thể lưu giao diện lên tài khoản.';
+            if (onError) onError(msg);
+        } finally {
+            setSavingTheme(false);
+        }
     };
 
     const handleCancelChanges = () => {
-        setDraftTheme({ ...theme });
-        setCustomAccent(theme?.accent || '#dc2626');
+        setDraftTheme({ ...cleanSourceTheme });
+        setCustomAccent(cleanSourceTheme?.accent || '#dc2626');
     };
 
     const accent = draftTheme?.accent || '#dc2626';
@@ -480,12 +502,12 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
                     )}
                     <button
                         type="button"
-                        disabled={!hasChanges}
+                        disabled={!hasChanges || savingTheme}
                         onClick={handleSaveTheme}
                         className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg transition flex items-center justify-center gap-2 text-white ${hasChanges ? 'hover:scale-105 active:scale-95 shadow-red-900/30' : 'opacity-40 cursor-not-allowed'}`}
                         style={{ backgroundColor: accent }}
                     >
-                        <FaCheck size={11} /> Lưu thay đổi
+                        <FaCheck size={11} /> {savingTheme ? 'Đang lưu...' : 'Lưu thay đổi'}
                     </button>
                 </div>
             </div>
@@ -911,8 +933,8 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
                 </AccordionSection>
             </div>
 
-            {/* Nút đặt lại mặc định toàn bộ */}
-            <div className="pt-2 flex items-center justify-between">
+            {/* Nút đặt lại mặc định & Lưu thay đổi ở cuối */}
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                 <button
                     type="button"
                     onClick={() => { resetTheme(); if (onReset) onReset(); }}
@@ -920,6 +942,17 @@ const ThemeSettings = ({ theme, setTheme, resetTheme, presets, onReset, onSave, 
                 >
                     <FaUndo className="text-xs" /> Đặt lại mặc định toàn bộ
                 </button>
+                {hasChanges && (
+                    <button
+                        type="button"
+                        disabled={savingTheme}
+                        onClick={handleSaveTheme}
+                        className="px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg transition flex items-center gap-2 text-white hover:scale-105 active:scale-95 disabled:opacity-50"
+                        style={{ backgroundColor: accent }}
+                    >
+                        <FaCheck size={11} /> {savingTheme ? 'Đang lưu...' : 'Lưu & Áp dụng ngay'}
+                    </button>
+                )}
             </div>
         </div>
     );
@@ -951,7 +984,7 @@ const Profile = () => {
     const bannerInputRef = useRef(null);
 
     const themeApi = useTheme();
-    const theme = themeApi?.theme;
+    const theme = themeApi?.rawTheme || themeApi?.theme;
     const setTheme = themeApi?.setTheme || (() => {});
     const resetTheme = themeApi?.resetTheme || (() => {});
     const themePresets = themeApi?.presets || [];

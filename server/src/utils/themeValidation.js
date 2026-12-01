@@ -33,6 +33,19 @@ const ALLOWED_THEME_KEYS = [
     'bgDim',
 ];
 
+const DERIVED_THEME_KEYS = [
+    'background',
+    'surface',
+    'text',
+    'textMuted',
+    'border',
+    'textOnAccent',
+    'radiusPx',
+    'buttonRadiusPx',
+    'fontSizePx',
+    'gapPx',
+];
+
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 function isPlainObject(value) {
@@ -44,7 +57,10 @@ function validateTheme(theme) {
         return { valid: false, error: 'Theme phải là một object JSON.', theme: null };
     }
 
-    const unknownKeys = Object.keys(theme).filter((k) => !ALLOWED_THEME_KEYS.includes(k));
+    // Bỏ qua các key suy ra từ resolveTheme (nếu client cũ gửi kèm), chỉ chặn key lạ thật sự.
+    const unknownKeys = Object.keys(theme).filter(
+        (k) => !ALLOWED_THEME_KEYS.includes(k) && !DERIVED_THEME_KEYS.includes(k)
+    );
     if (unknownKeys.length > 0) {
         return { valid: false, error: `Key theme không hợp lệ: ${unknownKeys.join(', ')}.`, theme: null };
     }

@@ -50,6 +50,33 @@ export const DEFAULT_THEME = Object.freeze({
     bgDim: 75,              // Độ tối lớp phủ trên hình nền (25 - 95%)
 });
 
+export const STORABLE_THEME_KEYS = [
+    'preset',
+    'accent',
+    'radius',
+    'buttonShape',
+    'fontSize',
+    'density',
+    'hiddenRows',
+    'customRows',
+    'animations',
+    'glass',
+    'progressBar',
+    'bgImage',
+    'bgDim',
+];
+
+export function pickStorableTheme(raw) {
+    if (!raw || typeof raw !== 'object') return { ...DEFAULT_THEME };
+    const clean = {};
+    for (const key of STORABLE_THEME_KEYS) {
+        if (raw[key] !== undefined) {
+            clean[key] = raw[key];
+        }
+    }
+    return { ...DEFAULT_THEME, ...clean };
+}
+
 // 6 preset tối: accent + background + surface + text trắng + textMuted + border.
 // Nền mỗi preset đủ tối để chữ trắng đọc được (kiểm chứng bằng contrast).
 export const PRESETS = [
@@ -285,12 +312,13 @@ export function ThemeProvider({ children }) {
     // Khởi động đồng bộ từ localStorage để tránh nháy theme mặc định.
     const [rawTheme, setRawTheme] = useState(() => {
         const local = readLocalTheme();
-        const initial = local || { ...DEFAULT_THEME };
+        const initial = pickStorableTheme(local || DEFAULT_THEME);
         applyTheme(resolveTheme(initial));
         return initial;
     });
     const rawRef = useRef(rawTheme);
     const suppressPersistRef = useRef(false); // đổi do đồng bộ từ /me: không PATCH lại
+    const skipAutoPersistRef = useRef(false); // đã lưu trực tiếp ngay lập tức -> không debounce thêm
     const saveTimerRef = useRef(null);
     const syncedOnceRef = useRef(false);
 
@@ -301,9 +329,26 @@ export function ThemeProvider({ children }) {
         applyTheme(theme);
     }, [theme]);
 
-    const persist = useCallback((raw) => {
+    const saveToServer = useCallback(async (storable) => {
+        const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+        if (!token) return null;
+        const res = await axios.patch('/user/theme', { theme: storable });
+        // Đồng bộ lại localStorage user.theme để getCurrentUser() khớp ngay lập tức
         try {
-            localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(raw));
+            const userStr = localStorage.getItem('user');
+            if (userStr) {
+                const u = JSON.parse(userStr);
+                u.theme = res?.theme || storable;
+                localStorage.setItem('user', JSON.stringify(u));
+            }
+        } catch { /* bỏ qua */ }
+        return res;
+    }, []);
+
+    const persist = useCallback((raw) => {
+        const storable = pickStorableTheme(raw);
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(storable));
         } catch {
             // localStorage đầy/bị chặn: theme vẫn áp trên trang, chỉ không lưu.
         }
@@ -312,17 +357,20 @@ export function ThemeProvider({ children }) {
         // PATCH lên tài khoản (debounce: kéo vòng tròn màu bắn rất nhiều event).
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(() => {
-            axios.patch('/user/theme', { theme: raw }).catch(() => {
-                // Backend nhóm A chưa deploy / theme chưa có cột: im lặng,
-                // localStorage vẫn giữ theme (đồng bộ lại ở lần đăng nhập sau).
+            saveToServer(storable).catch((err) => {
+                console.error('Lỗi đồng bộ theme lên tài khoản:', err);
             });
         }, 600);
-    }, []);
+    }, [saveToServer]);
 
     // Lưu mỗi khi rawTheme đổi do người dùng (không lưu khi vừa đồng bộ từ /me).
     useEffect(() => {
         if (suppressPersistRef.current) {
             suppressPersistRef.current = false;
+            return;
+        }
+        if (skipAutoPersistRef.current) {
+            skipAutoPersistRef.current = false;
             return;
         }
         // Bỏ qua lần chạy đầu (raw đã đọc từ localStorage, chưa có gì mới).
@@ -350,11 +398,12 @@ export function ThemeProvider({ children }) {
         }
         const accountTheme = parseAccountTheme(me?.theme);
         if (accountTheme) {
+            const cleanAccount = pickStorableTheme(accountTheme);
             suppressPersistRef.current = true;
-            rawRef.current = accountTheme;
-            setRawTheme(accountTheme);
+            rawRef.current = cleanAccount;
+            setRawTheme(cleanAccount);
             try {
-                localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(accountTheme));
+                localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(cleanAccount));
             } catch { /* bỏ qua */ }
             return;
         }
@@ -362,9 +411,9 @@ export function ThemeProvider({ children }) {
         const local = readLocalTheme();
         const isCustomized = local && JSON.stringify(local) !== JSON.stringify(DEFAULT_THEME);
         if (isCustomized) {
-            axios.patch('/user/theme', { theme: local }).catch(() => {});
+            saveToServer(pickStorableTheme(local)).catch(() => {});
         }
-    }, []);
+    }, [saveToServer]);
 
     useEffect(() => {
         syncedOnceRef.current = true;
@@ -377,7 +426,7 @@ export function ThemeProvider({ children }) {
                 // Vừa đăng xuất: về theme khách trong localStorage (hoặc mặc định).
                 const local = readLocalTheme();
                 suppressPersistRef.current = true;
-                rawRef.current = local || { ...DEFAULT_THEME };
+                rawRef.current = pickStorableTheme(local || DEFAULT_THEME);
                 setRawTheme(rawRef.current);
             }
         };
@@ -388,18 +437,44 @@ export function ThemeProvider({ children }) {
         };
     }, [syncFromAccount]);
 
-    const setTheme = useCallback((patch) => {
+    const setTheme = useCallback(async (patch, { immediate = false } = {}) => {
         if (!patch || typeof patch !== 'object') return;
-        const next = { ...rawRef.current, ...patch };
+        const next = pickStorableTheme({ ...rawRef.current, ...patch });
         rawRef.current = next;
-        setRawTheme(next);
-    }, []);
 
-    const resetTheme = useCallback(() => {
+        if (immediate) {
+            skipAutoPersistRef.current = true;
+            if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+                saveTimerRef.current = null;
+            }
+            setRawTheme(next);
+            try {
+                localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
+            } catch { /* bỏ qua */ }
+            return await saveToServer(next);
+        }
+
+        setRawTheme(next);
+        return null;
+    }, [saveToServer]);
+
+    const resetTheme = useCallback(async () => {
         const next = { ...DEFAULT_THEME };
         rawRef.current = next;
+        skipAutoPersistRef.current = true;
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
         setRawTheme(next);
-    }, []);
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
+        } catch { /* bỏ qua */ }
+        try {
+            await saveToServer(next);
+        } catch { /* bỏ qua nếu chưa login */ }
+    }, [saveToServer]);
 
     const value = useMemo(() => ({
         theme,
