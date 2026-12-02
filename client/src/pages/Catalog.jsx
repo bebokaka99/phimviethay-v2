@@ -166,24 +166,31 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
     );
 };
 
+const parseMultiParam = (raw = '') =>
+    String(raw)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
 const deriveEffective = (group, slug, searchParams) => {
     const paramType = searchParams.get('type') || '';
     const urlType = (group === 'danh-sach' ? slug : '') || paramType;
     const type = urlType && urlType !== 'phim-moi' && urlType !== 'phim-moi-cap-nhat' ? urlType : '';
 
-    const paramCats = (searchParams.get('category') || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    const slugCats = group === 'the-loai' && slug
-        ? slug.split(',').map((s) => s.trim()).filter(Boolean)
-        : [];
-    const categories = [...new Set([...slugCats, ...paramCats])];
+    const categories = [...new Set([
+        ...(group === 'the-loai' && slug ? parseMultiParam(slug) : []),
+        ...parseMultiParam(searchParams.get('category') || ''),
+    ])];
 
-    const paramCountry = (searchParams.get('country') || '').split(',')[0].trim();
-    const country = group === 'quoc-gia' ? (slug || '') : paramCountry;
+    const countries = [...new Set([
+        ...(group === 'quoc-gia' && slug ? parseMultiParam(slug) : []),
+        ...parseMultiParam(searchParams.get('country') || ''),
+    ])];
 
-    const year = group === 'nam' ? (slug || '') : (searchParams.get('year') || '').trim();
+    const years = [...new Set([
+        ...(group === 'nam' && slug ? parseMultiParam(slug) : []),
+        ...parseMultiParam(searchParams.get('year') || ''),
+    ])];
 
     let apiSlug = 'phim-moi';
     let apiType = 'danh-sach';
@@ -199,37 +206,42 @@ const deriveEffective = (group, slug, searchParams) => {
     } else if (type === 'hoat-hinh') {
         apiType = 'danh-sach';
         apiSlug = 'hoat-hinh';
-    } else if (country) {
+    } else if (countries.length > 0) {
         apiType = 'quoc-gia';
-        apiSlug = country;
-    } else if (year) {
+        apiSlug = countries[0];
+    } else if (years.length > 0) {
         apiType = 'nam';
-        apiSlug = year;
+        apiSlug = years[0];
     } else if (type) {
         apiType = 'danh-sach';
         apiSlug = type;
     }
 
-    return { apiSlug, apiType, categories, effectiveCats, country, type, year };
+    return { apiSlug, apiType, categories, effectiveCats, countries, years, type };
 };
 
 const buildFilterParams = (apiType, apiSlug, eff) => {
     const params = {};
-    if (eff.effectiveCats && eff.effectiveCats.length > 1) {
-        params.categories = eff.effectiveCats;
-    }
+    if (eff.effectiveCats?.length > 1) params.categories = eff.effectiveCats;
+    if (eff.countries?.length > 1) params.countries = eff.countries;
+    if (eff.years?.length > 1) params.years = eff.years;
+
+    const singleCountry = eff.countries?.length === 1 ? eff.countries[0] : '';
+    const singleYear = eff.years?.length === 1 ? eff.years[0] : '';
+
     if (apiType === 'the-loai') {
-        if (eff.country) params.country = eff.country;
-        if (eff.year) params.year = eff.year;
+        if (singleCountry) params.country = singleCountry;
+        if (singleYear) params.year = singleYear;
         if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
     } else if (apiType === 'quoc-gia') {
-        if (eff.year) params.year = eff.year;
+        if (singleYear) params.year = singleYear;
         if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
     } else if (apiType === 'nam') {
         if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
     } else if (apiType === 'danh-sach' && apiSlug === 'hoat-hinh') {
-        if (eff.country) params.country = eff.country;
-        if (eff.year) params.year = eff.year;
+        params.type = 'hoat-hinh';
+        if (singleCountry) params.country = singleCountry;
+        if (singleYear) params.year = singleYear;
     }
     return params;
 };
@@ -244,8 +256,12 @@ const deriveTitleAndTags = (eff, menuData) => {
     (eff.categories || []).forEach((catSlug) => {
         pushTag(menuData.theLoai.find(i => i.slug === catSlug)?.name);
     });
-    if (eff.country) pushTag(menuData.quocGia.find(i => i.slug === eff.country)?.name);
-    if (eff.year) pushTag(eff.year);
+    (eff.countries || []).forEach((cSlug) => {
+        pushTag(menuData.quocGia.find(i => i.slug === cSlug)?.name);
+    });
+    (eff.years || []).forEach((yr) => {
+        pushTag(yr);
+    });
     return { tags, titleParts };
 };
 
@@ -263,7 +279,7 @@ const Catalog = ({ group }) => {
     const [apiTitle, setApiTitle] = useState('');
     const [showFilter, setShowFilter] = useState(false);
     const [sortOrder, setSortOrder] = useState(urlSort); // Mặc định mới nhất theo năm ('year_desc' | 'year_asc')
-    const [selectedFilters, setSelectedFilters] = useState({ categories: [], country: '', type: '', year: '' });
+    const [selectedFilters, setSelectedFilters] = useState({ categories: [], countries: [], years: [], type: '' });
 
     useEffect(() => {
         setSortOrder(urlSort);
@@ -275,8 +291,8 @@ const Catalog = ({ group }) => {
     useEffect(() => { getMenuData().then(data => data && setMenuData(data)); }, []);
 
     useEffect(() => {
-        const { categories, country, type, year } = deriveEffective(group, slug, searchParams);
-        setSelectedFilters({ categories, country, type, year });
+        const { categories, countries, years, type } = deriveEffective(group, slug, searchParams);
+        setSelectedFilters({ categories, countries, years, type });
     }, [group, slug, searchParams]);
 
     useEffect(() => {
@@ -325,29 +341,30 @@ const Catalog = ({ group }) => {
     const title = titleParts.length > 0 ? titleParts.join(' • ') : (apiTitle || 'Danh sách phim');
 
     const handleApplyFilter = () => {
-        const { categories, country, type, year } = selectedFilters;
+        const { categories, countries, years, type } = selectedFilters;
         let path = '/danh-sach/phim-moi';
         const params = new URLSearchParams();
         if (categories.length > 0) {
             path = `/the-loai/${categories[0]}`;
             if (categories.length > 1) params.set('category', categories.join(','));
             if (type) params.set('type', type);
-            if (country) params.set('country', country);
-            if (year) params.set('year', year);
+            if (countries.length > 0) params.set('country', countries.join(','));
+            if (years.length > 0) params.set('year', years.join(','));
         } else if (type === 'hoat-hinh') {
             path = '/danh-sach/hoat-hinh';
-            if (country) params.set('country', country);
-            if (year) params.set('year', year);
-        } else if (country) {
-            path = `/quoc-gia/${country}`;
+            if (countries.length > 0) params.set('country', countries.join(','));
+            if (years.length > 0) params.set('year', years.join(','));
+        } else if (countries.length > 0) {
+            path = `/quoc-gia/${countries[0]}`;
+            if (countries.length > 1) params.set('country', countries.join(','));
             if (type) params.set('type', type);
-            if (year) params.set('year', year);
+            if (years.length > 0) params.set('year', years.join(','));
         } else if (type) {
             path = `/danh-sach/${type}`;
-            if (year) params.set('year', year);
-        } else if (year) {
+            if (years.length > 0) params.set('year', years.join(','));
+        } else if (years.length > 0) {
             path = '/danh-sach/phim-moi';
-            params.set('year', year);
+            params.set('year', years.join(','));
         }
         if (sortOrder === 'year_asc') params.set('sort', 'year_asc');
         params.set('page', '1');
@@ -356,20 +373,19 @@ const Catalog = ({ group }) => {
     };
 
     const handleClearFilter = () => {
-        setSelectedFilters({ categories: [], country: '', type: '', year: '' });
+        setSelectedFilters({ categories: [], countries: [], years: [], type: '' });
         setSortOrder('year_desc');
         navigate('/danh-sach/phim-moi');
         setShowFilter(false);
     };
 
-    const toggleCategoryFilter = (catSlug) => {
+    const toggleMultiFilter = (key, val) => {
         setSelectedFilters((prev) => {
-            if (!catSlug) return { ...prev, categories: [] };
-            const exists = prev.categories.includes(catSlug);
-            const nextCats = exists
-                ? prev.categories.filter((c) => c !== catSlug)
-                : [...prev.categories, catSlug];
-            return { ...prev, categories: nextCats };
+            if (!val) return { ...prev, [key]: [] };
+            const current = prev[key] || [];
+            const exists = current.includes(val);
+            const next = exists ? current.filter((item) => item !== val) : [...current, val];
+            return { ...prev, [key]: next };
         });
     };
 
@@ -492,7 +508,7 @@ const Catalog = ({ group }) => {
                                 icon={<FaTags className="text-yellow-400" />}
                                 items={visibleGenres}
                                 activeValue={selectedFilters.categories}
-                                onSelect={toggleCategoryFilter}
+                                onSelect={(val) => toggleMultiFilter('categories', val)}
                                 gridClass="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-1.5"
                                 defaultOpen={true}
                                 multiple={true}
@@ -501,19 +517,21 @@ const Catalog = ({ group }) => {
                                 label="Quốc gia"
                                 icon={<FaGlobe className="text-green-400" />}
                                 items={visibleCountries}
-                                activeValue={selectedFilters.country}
-                                onSelect={(val) => setFilterValue('country', val)}
+                                activeValue={selectedFilters.countries}
+                                onSelect={(val) => toggleMultiFilter('countries', val)}
                                 gridClass="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-1.5"
                                 defaultOpen={false}
+                                multiple={true}
                             />
                             <FilterAccordionRow
                                 label="Năm phát hành"
                                 icon={<FaCalendarAlt className="text-purple-400" />}
                                 items={FILTER_DATA.years}
-                                activeValue={selectedFilters.year}
-                                onSelect={(val) => setFilterValue('year', val)}
+                                activeValue={selectedFilters.years}
+                                onSelect={(val) => toggleMultiFilter('years', val)}
                                 gridClass="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 gap-1.5"
                                 defaultOpen={false}
+                                multiple={true}
                             />
 
                             <div className="pt-3 flex flex-col sm:flex-row justify-end gap-2.5 border-t border-white/10">

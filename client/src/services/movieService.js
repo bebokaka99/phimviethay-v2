@@ -452,58 +452,155 @@ const buildSliceFromOffset = (items, offset, count = CATALOG_PAGE_SIZE) => {
     return items.slice(offset, offset + count);
 };
 
-// Khi lọc đa thể loại trên Vsmov (Vsmov API không hỗ trợ comma category),
-// tải song song có giới hạn từng thể loại với limit=100 rồi giao theo slug để trả đúng phim thuộc TẤT CẢ thể loại.
-const fetchMultiCategoryCatalog = async (categories, page, filterParams) => {
-    const cleanCats = [...new Set(categories.map((c) => String(c || '').trim()).filter(Boolean))];
-    const vsmovQuery = {};
-    if (filterParams.country) vsmovQuery.country = filterParams.country;
-    if (filterParams.year) vsmovQuery.year = String(filterParams.year);
-    const mappedType = mapUiTypeToVsmov(filterParams.type);
-    if (mappedType) vsmovQuery.type = mappedType;
+// Thực thi các hàm async theo từng lô nhỏ (giới hạn concurrency để tránh timeout upstream)
+const runInBatches = async (tasks, concurrency = 4) => {
+    const results = new Array(tasks.length);
+    for (let i = 0; i < tasks.length; i += concurrency) {
+        const chunk = tasks.slice(i, i + concurrency);
+        const settled = await Promise.allSettled(chunk.map((fn) => fn()));
+        settled.forEach((res, idx) => {
+            results[i + idx] = res.status === 'fulfilled' ? res.value : [];
+        });
+    }
+    return results;
+};
 
-    const cacheKey = JSON.stringify({ cats: [...cleanCats].sort(), ...vsmovQuery });
+// Trộn xen kẽ (round-robin) nhiều mảng phim rồi khử trùng theo slug để trang đầu hiện đều mọi quốc gia & năm đã chọn
+const interleaveUniqueMovies = (lists, filterYearsSet = null) => {
+    const maxLen = Math.max(0, ...lists.map((l) => l.length));
+    const seen = new Set();
+    const out = [];
+    for (let idx = 0; idx < maxLen; idx++) {
+        for (const list of lists) {
+            const item = list[idx];
+            if (!item?.slug || seen.has(item.slug)) continue;
+            if (filterYearsSet && !filterYearsSet.has(String(item.year))) continue;
+            seen.add(item.slug);
+            out.push({
+                ...item,
+                source: item.source || 'vsmov',
+                primary_slug: item.primary_slug || item.slug,
+                vsmov_slug: item.vsmov_slug || item.slug,
+            });
+        }
+    }
+    return out;
+};
+
+// Bộ lọc đa chiều: Đa Thể loại (AND) × Đa Quốc gia (OR) × Đa Năm (OR) × Loại hình
+const fetchMultiFilterCatalog = async (filterParams, page) => {
+    const cleanCats = [...new Set((filterParams.categories || []).map((c) => String(c || '').trim()).filter(Boolean))];
+    const cleanCountries = [...new Set((filterParams.countries || []).map((c) => String(c || '').trim()).filter(Boolean))];
+    const cleanYears = [...new Set((filterParams.years || []).map((y) => String(y || '').trim()).filter(Boolean))];
+    const mappedType = mapUiTypeToVsmov(filterParams.type);
+    const isAnimeType = filterParams.type === 'hoat-hinh';
+
+    const effCats = isAnimeType && cleanCats.length > 0 && !cleanCats.includes('hoat-hinh')
+        ? ['hoat-hinh', ...cleanCats]
+        : cleanCats;
+
+    const cacheKey = JSON.stringify({
+        cats: [...effCats].sort(),
+        countries: [...cleanCountries].sort(),
+        years: [...cleanYears].sort(),
+        type: mappedType || (isAnimeType ? 'hoat-hinh' : ''),
+    });
+
     const cached = multiCatCache.get(cacheKey);
     let matchedItems = null;
 
     if (cached && (Date.now() - cached.ts < MULTI_CAT_CACHE_TTL_MS)) {
         matchedItems = cached.items;
     } else {
-        const MAX_SCAN_PAGES = 5; // tối đa 500 phim mới nhất/thể loại để giữ tốc độ phản hồi nhanh
-        const fetchCatPool = async (catSlug) => {
-            const { url } = resolveVsmovEndpoint('the-loai', catSlug);
-            const firstRes = await client.get(url, { params: { page: 1, limit: 100, ...vsmovQuery } }).then((r) => r.data).catch(() => null);
+        const cTargets = cleanCountries.length > 0 ? cleanCountries : [null];
+        const yTargets = cleanYears.length > 0 ? cleanYears : [null];
+        const pairs = [];
+        for (const c of cTargets) {
+            for (const y of yTargets) {
+                pairs.push({ country: c, year: y });
+            }
+        }
+
+        // Tự động điều chỉnh số trang tối đa mỗi cặp để tổng số request hợp lý (< ~2s)
+        const maxPagesPerPair = pairs.length === 1
+            ? 5
+            : (pairs.length <= 3 ? 3 : (pairs.length <= 6 ? 2 : 1));
+
+        const fetchPairOnEndpoint = async (baseUrl, extraQuery) => {
+            const firstRes = await client
+                .get(baseUrl, { params: { page: 1, limit: 100, ...extraQuery } })
+                .then((r) => r.data)
+                .catch(() => null);
             const firstItems = extractVsmovItems(firstRes);
             const pag = extractVsmovPagination(firstRes);
-            const totalPages = Math.min(pag?.totalPages || 1, MAX_SCAN_PAGES);
+            const totalPages = Math.min(pag?.totalPages || 1, maxPagesPerPair);
             if (totalPages <= 1) return firstItems;
 
-            const extraPages = [];
-            for (let p = 2; p <= totalPages; p += 2) {
-                const batch = [p];
-                if (p + 1 <= totalPages) batch.push(p + 1);
-                const batchRes = await Promise.allSettled(
-                    batch.map((bp) => client.get(url, { params: { page: bp, limit: 100, ...vsmovQuery } }).then((r) => r.data))
-                );
-                batchRes.forEach((r) => {
-                    if (r.status === 'fulfilled' && r.value) {
-                        extraPages.push(...extractVsmovItems(r.value));
-                    }
-                });
-            }
-            return [...firstItems, ...extraPages];
+            const extraTasks = Array.from({ length: totalPages - 1 }, (_, i) => () =>
+                client
+                    .get(baseUrl, { params: { page: i + 2, limit: 100, ...extraQuery } })
+                    .then((r) => extractVsmovItems(r.data))
+                    .catch(() => [])
+            );
+            const restLists = await runInBatches(extraTasks, 3);
+            return [...firstItems, ...restLists.flat()];
         };
 
-        const pools = await Promise.all(cleanCats.map(fetchCatPool));
-        const slugSets = pools.slice(1).map((pool) => new Set(pool.map((m) => m.slug)));
-        const seen = new Set();
-        matchedItems = pools[0].filter((item) => {
-            if (!item?.slug || seen.has(item.slug)) return false;
-            if (vsmovQuery.year && String(item.year) !== String(vsmovQuery.year)) return false;
-            const inAll = slugSets.every((s) => s.has(item.slug));
-            if (inAll) seen.add(item.slug);
-            return inAll;
-        });
+        const yearsFilterSet = cleanYears.length > 0 ? new Set(cleanYears) : null;
+
+        if (effCats.length > 0) {
+            // Có ít nhất 1 thể loại: hợp theo (country, year) cho từng thể loại, rồi giao các thể loại (AND)
+            const catTasks = effCats.map((catSlug) => async () => {
+                const { url } = resolveVsmovEndpoint('the-loai', catSlug);
+                const pairLists = await runInBatches(
+                    pairs.map(({ country, year }) => () => {
+                        const q = {};
+                        if (country) q.country = country;
+                        if (year) q.year = year;
+                        if (mappedType) q.type = mappedType;
+                        return fetchPairOnEndpoint(url, q);
+                    }),
+                    4
+                );
+                return interleaveUniqueMovies(pairLists, yearsFilterSet);
+            });
+
+            const pools = await runInBatches(catTasks, 2);
+            const slugSets = pools.slice(1).map((pool) => new Set(pool.map((m) => m.slug)));
+            const seen = new Set();
+            matchedItems = (pools[0] || []).filter((item) => {
+                if (!item?.slug || seen.has(item.slug)) return false;
+                if (yearsFilterSet && !yearsFilterSet.has(String(item.year))) return false;
+                const inAll = slugSets.every((s) => s.has(item.slug));
+                if (inAll) seen.add(item.slug);
+                return inAll;
+            });
+        } else {
+            // Không chọn thể loại: hợp theo (Quốc gia, Năm, Loại hình)
+            const pairTasks = pairs.map(({ country, year }) => () => {
+                if (isAnimeType) {
+                    const q = {};
+                    if (country) q.country = country;
+                    if (year) q.year = year;
+                    return fetchPairOnEndpoint('/the-loai/hoat-hinh', q);
+                }
+                if (country) {
+                    const q = {};
+                    if (year) q.year = year;
+                    if (mappedType) q.type = mappedType;
+                    return fetchPairOnEndpoint(`/quoc-gia/${country}`, q);
+                }
+                if (year) {
+                    const q = {};
+                    if (mappedType) q.type = mappedType;
+                    return fetchPairOnEndpoint(`/nam/${year}`, q);
+                }
+                return Promise.resolve([]);
+            });
+
+            const pairLists = await runInBatches(pairTasks, 4);
+            matchedItems = interleaveUniqueMovies(pairLists, yearsFilterSet);
+        }
 
         multiCatCache.set(cacheKey, { items: matchedItems, ts: Date.now() });
     }
@@ -514,12 +611,167 @@ const fetchMultiCategoryCatalog = async (categories, page, filterParams) => {
     return {
         data: {
             items: matchedItems.slice(start, start + CATALOG_PAGE_SIZE),
-            titlePage: 'Lọc theo đa thể loại',
+            titlePage: 'Bộ lọc nâng cao',
             params: {
                 pagination: {
                     totalItems,
                     totalItemsPerPage: CATALOG_PAGE_SIZE,
                     currentPage: page,
+                    totalPages,
+                },
+            },
+        },
+    };
+};
+
+// Engine phân trang gộp 2 nguồn Vsmov + Nguồn C dùng chung cho Catalog và SearchPage (chuẩn 36 phim/trang)
+const fetchDualSourcePage = async ({
+    vsmovUrl,
+    vsmovParams = {},
+    nguoncUrl,
+    nguoncParams = {},
+    page = 1,
+    supportsLimit = true,
+    fixedVsmovSize = 24,
+    titlePage = 'Danh sách phim',
+}) => {
+    const safePage = Math.max(1, Number(page) || 1);
+    const vStep = supportsLimit ? 28 : fixedVsmovSize;
+    const nPagesPerMixed = supportsLimit ? 1 : 2;
+    const nStep = nPagesPerMixed * NGUONC_PAGE_SIZE;
+
+    const vFetchParams = supportsLimit
+        ? { page: safePage, limit: vStep, ...vsmovParams }
+        : { page: safePage, ...vsmovParams };
+    const nPageIndices = Array.from({ length: nPagesPerMixed }, (_, i) => (safePage - 1) * nPagesPerMixed + i + 1);
+
+    const [vFirstRes, ...nFirstResList] = await Promise.allSettled([
+        client.get(vsmovUrl, { params: vFetchParams }),
+        ...nPageIndices.map((np) => nguoncClient.get(nguoncUrl, { params: { page: np, ...nguoncParams } })),
+    ]);
+
+    const vData = vFirstRes.status === 'fulfilled' ? vFirstRes.value.data : null;
+    const vPag = extractVsmovPagination(vData) || {};
+    const vTotalItems = Number(vPag.totalItems || 0);
+    const vTotalPages = Number(vPag.totalPages || Math.ceil(vTotalItems / vStep) || 0);
+
+    const firstNValid = nFirstResList.find((r) => r.status === 'fulfilled' && r.value?.data?.paginate);
+    const nPag = firstNValid ? firstNValid.value.data.paginate : null;
+    const nTotalItems = Number(nPag?.total_items || 0);
+    const nTotalPages = Number(nPag?.total_page || Math.ceil(nTotalItems / NGUONC_PAGE_SIZE) || 0);
+
+    const vMaxMixed = vTotalPages || (extractVsmovItems(vData).length > 0 ? 1 : 0);
+    const nMaxMixed = nTotalPages > 0 ? Math.ceil(nTotalPages / nPagesPerMixed) : 0;
+    const mixedPages = (vMaxMixed > 0 && nMaxMixed > 0) ? Math.min(vMaxMixed, nMaxMixed) : 0;
+
+    let finalItems = [];
+    const resolvedTitle = titlePage || vData?.data?.titlePage || vData?.titlePage || 'Danh sách phim';
+
+    if (mixedPages > 0 && safePage <= mixedPages) {
+        const vRaw = vData?.items || vData?.data?.items || [];
+        let nRaw = nFirstResList.flatMap((r) => (r.status === 'fulfilled' ? (r.value.data?.items || []) : []));
+        let merged = mergeMovieLists(vRaw, nRaw);
+
+        const nextNPage = nPageIndices[nPageIndices.length - 1] + 1;
+        if (merged.length < CATALOG_PAGE_SIZE && nextNPage <= nTotalPages) {
+            try {
+                const extraN = await nguoncClient.get(nguoncUrl, { params: { page: nextNPage, ...nguoncParams } });
+                if (extraN.data?.items?.length) {
+                    nRaw = [...nRaw, ...extraN.data.items];
+                    merged = mergeMovieLists(vRaw, nRaw);
+                }
+            } catch { /* bỏ qua nếu trang phụ lỗi */ }
+        }
+        finalItems = merged.slice(0, CATALOG_PAGE_SIZE);
+    } else if (vTotalPages >= nMaxMixed && (mixedPages === 0 ? vTotalPages > 0 : safePage <= vMaxMixed + Math.ceil(Math.max(0, vTotalItems - mixedPages * vStep) / CATALOG_PAGE_SIZE))) {
+        if (supportsLimit) {
+            const vRemainingBefore = mixedPages * vStep;
+            const lateVIdx = safePage - mixedPages - 1;
+            const startGlobalV = vRemainingBefore + lateVIdx * CATALOG_PAGE_SIZE;
+            const targetPageV = Math.floor(startGlobalV / CATALOG_PAGE_SIZE) + 1;
+            const offsetInTarget = startGlobalV % CATALOG_PAGE_SIZE;
+            const pagesToFetch = offsetInTarget === 0 ? [targetPageV] : [targetPageV, targetPageV + 1];
+
+            const vLateRes = await Promise.allSettled(
+                pagesToFetch.map((vp) => client.get(vsmovUrl, { params: { page: vp, limit: CATALOG_PAGE_SIZE, ...vsmovParams } }))
+            );
+            const pool = vLateRes.flatMap((r) => (r.status === 'fulfilled' ? extractVsmovItems(r.value.data) : []));
+            finalItems = buildSliceFromOffset(pool, offsetInTarget, CATALOG_PAGE_SIZE).map((m) => ({
+                ...m,
+                source: 'vsmov',
+                primary_slug: m.slug,
+                vsmov_slug: m.slug,
+            }));
+        } else {
+            const vConsumed = mixedPages * vStep;
+            const lateVIdx = safePage - mixedPages - 1;
+            const startGlobalV = vConsumed + lateVIdx * CATALOG_PAGE_SIZE;
+            const endGlobalV = startGlobalV + CATALOG_PAGE_SIZE;
+            const startPageV = Math.floor(startGlobalV / vStep) + 1;
+            const endPageV = Math.ceil(endGlobalV / vStep);
+            const pagesToFetch = Array.from({ length: endPageV - startPageV + 1 }, (_, i) => startPageV + i);
+
+            const vLateRes = await Promise.allSettled(
+                pagesToFetch.map((vp) => client.get(vsmovUrl, { params: { page: vp, ...vsmovParams } }))
+            );
+            const pool = vLateRes.flatMap((r) => (r.status === 'fulfilled' ? extractVsmovItems(r.value.data) : []));
+            const localOffset = startGlobalV - (startPageV - 1) * vStep;
+            finalItems = buildSliceFromOffset(pool, localOffset, CATALOG_PAGE_SIZE).map((m) => ({
+                ...m,
+                source: 'vsmov',
+                primary_slug: m.slug,
+                vsmov_slug: m.slug,
+            }));
+        }
+    } else if (nTotalPages > 0) {
+        const nConsumed = mixedPages * nStep;
+        const lateNIdx = safePage - mixedPages - 1;
+        const startGlobalN = nConsumed + lateNIdx * CATALOG_PAGE_SIZE;
+        const endGlobalN = startGlobalN + CATALOG_PAGE_SIZE;
+        const startPageN = Math.floor(startGlobalN / NGUONC_PAGE_SIZE) + 1;
+        const endPageN = Math.min(Math.ceil(endGlobalN / NGUONC_PAGE_SIZE), nTotalPages);
+
+        if (startPageN <= nTotalPages) {
+            const bufferEndPageN = Math.min(endPageN + 1, nTotalPages);
+            const pagesToFetch = Array.from({ length: bufferEndPageN - startPageN + 1 }, (_, i) => startPageN + i);
+            const nLateRes = await Promise.allSettled(
+                pagesToFetch.map((np) => nguoncClient.get(nguoncUrl, { params: { page: np, ...nguoncParams } }))
+            );
+            const pool = nLateRes.flatMap((r) => (r.status === 'fulfilled' ? (r.value.data?.items || []) : []));
+            const dedupedPool = mergeMovieLists([], pool);
+            const rawOffset = startGlobalN - (startPageN - 1) * NGUONC_PAGE_SIZE;
+            const safeOffset = dedupedPool.length > CATALOG_PAGE_SIZE
+                ? Math.min(rawOffset, dedupedPool.length - CATALOG_PAGE_SIZE)
+                : 0;
+            finalItems = buildSliceFromOffset(dedupedPool, safeOffset, CATALOG_PAGE_SIZE);
+        }
+    }
+
+    let totalPages = 1;
+    let totalItems = finalItems.length;
+    if (mixedPages > 0) {
+        const vRemain = Math.max(0, vTotalItems - mixedPages * vStep);
+        const nRemain = Math.max(0, nTotalItems - mixedPages * nStep);
+        const tailRemain = Math.max(vRemain, nRemain);
+        totalPages = Math.max(mixedPages + Math.ceil(tailRemain / CATALOG_PAGE_SIZE), 1);
+        totalItems = mixedPages * CATALOG_PAGE_SIZE + tailRemain;
+    } else if (vTotalItems > 0) {
+        totalPages = Math.max(Math.ceil(vTotalItems / CATALOG_PAGE_SIZE), 1);
+        totalItems = vTotalItems;
+    } else if (nTotalItems > 0) {
+        totalPages = Math.max(Math.ceil(nTotalItems / CATALOG_PAGE_SIZE), 1);
+        totalItems = nTotalItems;
+    }
+
+    return {
+        data: {
+            items: finalItems,
+            titlePage: resolvedTitle,
+            params: {
+                pagination: {
+                    totalItems,
+                    totalItemsPerPage: CATALOG_PAGE_SIZE,
+                    currentPage: safePage,
                     totalPages,
                 },
             },
@@ -724,219 +976,89 @@ export const getHomeData = async () => {
     }
 };
 
-// 3. Danh sách phim theo slug / thể loại / quốc gia / năm — Bộ lọc chính xác & chuẩn 36 phim/trang (6x6)
+// 3. Danh sách phim theo slug / thể loại / quốc gia / năm — Bộ lọc đa chiều & chuẩn 36 phim/trang (6x6)
 export const getMoviesBySlug = async (slug, page = 1, type = 'danh-sach', filterParams = {}) => {
     try {
         const safePage = Math.max(1, Number(page) || 1);
 
-        // A. Đa thể loại: giao các thể loại trên Vsmov
-        if (Array.isArray(filterParams.categories) && filterParams.categories.length > 1) {
-            return await fetchMultiCategoryCatalog(filterParams.categories, safePage, filterParams);
+        const hasMultiDimension =
+            (Array.isArray(filterParams.categories) && filterParams.categories.length > 1) ||
+            (Array.isArray(filterParams.countries) && filterParams.countries.length > 1) ||
+            (Array.isArray(filterParams.years) && filterParams.years.length > 1);
+
+        // A. Đa thể loại / Đa quốc gia / Đa năm -> bộ lọc đa chiều trên Vsmov (36 phim/trang)
+        if (hasMultiDimension) {
+            return await fetchMultiFilterCatalog(filterParams, safePage);
         }
 
         const vsmovTarget = resolveVsmovEndpoint(type, slug);
         const supportsLimit = VSMOV_LIMIT_TYPES.has(vsmovTarget.type);
 
-        // Chuẩn hóa query params gửi lên Vsmov
+        // Chuẩn hóa query params gửi lên Vsmov (tương thích cả dạng đơn lẫn mảng 1 phần tử)
+        const singleCountry = filterParams.country || filterParams.countries?.[0] || '';
+        const singleYear = filterParams.year || filterParams.years?.[0] || '';
         const vsmovQuery = {};
-        if (filterParams.country) vsmovQuery.country = filterParams.country;
-        if (filterParams.year) vsmovQuery.year = String(filterParams.year);
+        if (singleCountry) vsmovQuery.country = singleCountry;
+        if (singleYear) vsmovQuery.year = String(singleYear);
         const mappedType = mapUiTypeToVsmov(filterParams.type);
         if (mappedType) vsmovQuery.type = mappedType;
 
         const hasSecondaryFilter = Boolean(
-            filterParams.country || filterParams.year || mappedType || filterParams.category
+            singleCountry || singleYear || mappedType || filterParams.category
         );
 
-        // B. Khi có bất kỳ bộ lọc kết hợp nào -> CHỈ dùng Vsmov vì Nguồn C bỏ qua query ?year=&country=&type=
-        if (hasSecondaryFilter) {
-            if (supportsLimit) {
-                const res = await client.get(vsmovTarget.url, {
-                    params: { page: safePage, limit: CATALOG_PAGE_SIZE, ...vsmovQuery },
-                });
-                const vData = res.data;
-                let items = extractVsmovItems(vData).map((m) => ({
-                    ...m,
-                    source: 'vsmov',
-                    primary_slug: m.slug,
-                    vsmov_slug: m.slug,
-                }));
-                if (vsmovQuery.year) {
-                    items = items.filter((m) => String(m.year) === String(vsmovQuery.year));
-                }
-                const pag = extractVsmovPagination(vData) || {};
-                const totalItems = Number(pag.totalItems ?? items.length);
-                const totalPages = Math.max(Number(pag.totalPages || Math.ceil(totalItems / CATALOG_PAGE_SIZE)), 1);
-                return {
-                    data: {
-                        items,
-                        titlePage: vData?.data?.titlePage || vData?.titlePage || 'Danh sách phim',
-                        params: {
-                            pagination: {
-                                totalItems,
-                                totalItemsPerPage: CATALOG_PAGE_SIZE,
-                                currentPage: safePage,
-                                totalPages,
-                            },
+        // B. Khi có bộ lọc kết hợp -> CHỈ dùng Vsmov (Nguồn C bỏ qua query ?year=&country=&type=)
+        if (hasSecondaryFilter && supportsLimit) {
+            const res = await client.get(vsmovTarget.url, {
+                params: { page: safePage, limit: CATALOG_PAGE_SIZE, ...vsmovQuery },
+            });
+            const vData = res.data;
+            let items = extractVsmovItems(vData).map((m) => ({
+                ...m,
+                source: 'vsmov',
+                primary_slug: m.slug,
+                vsmov_slug: m.slug,
+            }));
+            if (vsmovQuery.year) {
+                items = items.filter((m) => String(m.year) === String(vsmovQuery.year));
+            }
+            const pag = extractVsmovPagination(vData) || {};
+            const totalItems = Number(pag.totalItems ?? items.length);
+            const totalPages = Math.max(Number(pag.totalPages || Math.ceil(totalItems / CATALOG_PAGE_SIZE)), 1);
+            return {
+                data: {
+                    items,
+                    titlePage: vData?.data?.titlePage || vData?.titlePage || 'Danh sách phim',
+                    params: {
+                        pagination: {
+                            totalItems,
+                            totalItemsPerPage: CATALOG_PAGE_SIZE,
+                            currentPage: safePage,
+                            totalPages,
                         },
                     },
-                };
-            }
+                },
+            };
         }
 
-        // C. Không có bộ lọc phụ (hoặc danh mục đơn nguồn đôi): Gộp Vsmov + Nguồn C theo chuẩn 36 phim/trang
+        // C. Danh mục đơn / Trang chủ thể loại -> Gộp Vsmov + Nguồn C theo lát cắt 36 phim/trang
         const nguoncPath = type === 'nam'
             ? `nam-phat-hanh/${slug}`
             : (NGUONC_REMAP[`${type}/${slug}`] || `${type}/${slug}`);
-        const nguoncUrl = `/films/${nguoncPath}`;
 
-        const vStep = supportsLimit ? 28 : vsmovTarget.fixedSize;
-        const nPagesPerMixed = supportsLimit ? 1 : 2;
-        const nStep = nPagesPerMixed * NGUONC_PAGE_SIZE;
+        const result = await fetchDualSourcePage({
+            vsmovUrl: vsmovTarget.url,
+            vsmovParams: vsmovQuery,
+            nguoncUrl: `/films/${nguoncPath}`,
+            page: safePage,
+            supportsLimit,
+            fixedVsmovSize: vsmovTarget.fixedSize,
+        });
 
-        const vFetchParams = supportsLimit ? { page: safePage, limit: vStep, ...vsmovQuery } : { page: safePage, ...vsmovQuery };
-        const nPageIndices = Array.from({ length: nPagesPerMixed }, (_, i) => (safePage - 1) * nPagesPerMixed + i + 1);
-
-        const [vFirstRes, ...nFirstResList] = await Promise.allSettled([
-            client.get(vsmovTarget.url, { params: vFetchParams }),
-            ...nPageIndices.map((np) => nguoncClient.get(nguoncUrl, { params: { page: np } })),
-        ]);
-
-        const vData = vFirstRes.status === 'fulfilled' ? vFirstRes.value.data : null;
-        const vPag = extractVsmovPagination(vData) || {};
-        const vTotalItems = Number(vPag.totalItems || 0);
-        const vTotalPages = Number(vPag.totalPages || Math.ceil(vTotalItems / vStep) || 0);
-
-        const firstNValid = nFirstResList.find((r) => r.status === 'fulfilled' && r.value?.data?.paginate);
-        const nPag = firstNValid ? firstNValid.value.data.paginate : null;
-        const nTotalItems = Number(nPag?.total_items || 0);
-        const nTotalPages = Number(nPag?.total_page || Math.ceil(nTotalItems / NGUONC_PAGE_SIZE) || 0);
-
-        const vMaxMixed = vTotalPages || (extractVsmovItems(vData).length > 0 ? 1 : 0);
-        const nMaxMixed = nTotalPages > 0 ? Math.ceil(nTotalPages / nPagesPerMixed) : 0;
-        const mixedPages = (vMaxMixed > 0 && nMaxMixed > 0) ? Math.min(vMaxMixed, nMaxMixed) : 0;
-
-        let finalItems = [];
-        let titlePage = vData?.data?.titlePage || vData?.titlePage || null;
-
-        if (mixedPages > 0 && safePage <= mixedPages) {
-            let vRaw = vData?.items || vData?.data?.items || [];
-            let nRaw = nFirstResList.flatMap((r) => (r.status === 'fulfilled' ? (r.value.data?.items || []) : []));
-            let merged = mergeMovieLists(vRaw, nRaw);
-
-            // Nếu gộp trùng làm thiếu < 36 phim trong khi Nguồn C vẫn còn trang kế -> lấy bù tối đa 1 trang Nguồn C
-            const nextNPage = nPageIndices[nPageIndices.length - 1] + 1;
-            if (merged.length < CATALOG_PAGE_SIZE && nextNPage <= nTotalPages) {
-                try {
-                    const extraN = await nguoncClient.get(nguoncUrl, { params: { page: nextNPage } });
-                    if (extraN.data?.items?.length) {
-                        nRaw = [...nRaw, ...extraN.data.items];
-                        merged = mergeMovieLists(vRaw, nRaw);
-                    }
-                } catch { /* bỏ qua nếu trang phụ lỗi */ }
-            }
-            finalItems = merged.slice(0, CATALOG_PAGE_SIZE);
-        } else if (vTotalPages >= nMaxMixed * 1 && (mixedPages === 0 ? vTotalPages > 0 : safePage <= vMaxMixed + Math.ceil(Math.max(0, vTotalItems - mixedPages * vStep) / CATALOG_PAGE_SIZE))) {
-            // Pha sau chỉ còn Vsmov (ví dụ phim-le/phim-bo sau khi Nguồn C hết, hoặc Nguồn C không có danh mục này)
-            if (supportsLimit) {
-                const vRemainingBefore = mixedPages * vStep;
-                const lateVIdx = safePage - mixedPages - 1;
-                const startGlobalV = vRemainingBefore + lateVIdx * CATALOG_PAGE_SIZE;
-                const targetPageV = Math.floor(startGlobalV / CATALOG_PAGE_SIZE) + 1;
-                const offsetInTarget = startGlobalV % CATALOG_PAGE_SIZE;
-                const pagesToFetch = offsetInTarget === 0 ? [targetPageV] : [targetPageV, targetPageV + 1];
-
-                const vLateRes = await Promise.allSettled(
-                    pagesToFetch.map((vp) => client.get(vsmovTarget.url, { params: { page: vp, limit: CATALOG_PAGE_SIZE, ...vsmovQuery } }))
-                );
-                const pool = vLateRes.flatMap((r) => (r.status === 'fulfilled' ? extractVsmovItems(r.value.data) : []));
-                finalItems = buildSliceFromOffset(pool, offsetInTarget, CATALOG_PAGE_SIZE).map((m) => ({
-                    ...m,
-                    source: 'vsmov',
-                    primary_slug: m.slug,
-                    vsmov_slug: m.slug,
-                }));
-            } else {
-                const vConsumed = mixedPages * vStep;
-                const lateVIdx = safePage - mixedPages - 1;
-                const startGlobalV = vConsumed + lateVIdx * CATALOG_PAGE_SIZE;
-                const endGlobalV = startGlobalV + CATALOG_PAGE_SIZE;
-                const startPageV = Math.floor(startGlobalV / vStep) + 1;
-                const endPageV = Math.ceil(endGlobalV / vStep);
-                const pagesToFetch = Array.from({ length: endPageV - startPageV + 1 }, (_, i) => startPageV + i);
-
-                const vLateRes = await Promise.allSettled(
-                    pagesToFetch.map((vp) => client.get(vsmovTarget.url, { params: { page: vp, ...vsmovQuery } }))
-                );
-                const pool = vLateRes.flatMap((r) => (r.status === 'fulfilled' ? extractVsmovItems(r.value.data) : []));
-                const localOffset = startGlobalV - (startPageV - 1) * vStep;
-                finalItems = buildSliceFromOffset(pool, localOffset, CATALOG_PAGE_SIZE).map((m) => ({
-                    ...m,
-                    source: 'vsmov',
-                    primary_slug: m.slug,
-                    vsmov_slug: m.slug,
-                }));
-            }
-        } else if (nTotalPages > 0) {
-            // Pha sau chỉ còn Nguồn C: gom đủ lát cắt 36 phim/trang thay vì 10 phim (< 2 hàng)
-            const nConsumed = mixedPages * nStep;
-            const lateNIdx = safePage - mixedPages - 1;
-            const startGlobalN = nConsumed + lateNIdx * CATALOG_PAGE_SIZE;
-            const endGlobalN = startGlobalN + CATALOG_PAGE_SIZE;
-            const startPageN = Math.floor(startGlobalN / NGUONC_PAGE_SIZE) + 1;
-            const endPageN = Math.min(Math.ceil(endGlobalN / NGUONC_PAGE_SIZE), nTotalPages);
-
-            if (startPageN <= nTotalPages) {
-                const bufferEndPageN = Math.min(endPageN + 1, nTotalPages);
-                const pagesToFetch = Array.from({ length: bufferEndPageN - startPageN + 1 }, (_, i) => startPageN + i);
-                const nLateRes = await Promise.allSettled(
-                    pagesToFetch.map((np) => nguoncClient.get(nguoncUrl, { params: { page: np } }))
-                );
-                const pool = nLateRes.flatMap((r) => (r.status === 'fulfilled' ? (r.value.data?.items || []) : []));
-                const dedupedPool = mergeMovieLists([], pool);
-                const rawOffset = startGlobalN - (startPageN - 1) * NGUONC_PAGE_SIZE;
-                const safeOffset = dedupedPool.length > CATALOG_PAGE_SIZE
-                    ? Math.min(rawOffset, dedupedPool.length - CATALOG_PAGE_SIZE)
-                    : 0;
-                finalItems = buildSliceFromOffset(dedupedPool, safeOffset, CATALOG_PAGE_SIZE);
-            }
+        if (vsmovQuery.year && result?.data?.items) {
+            result.data.items = result.data.items.filter((m) => String(m.year) === String(vsmovQuery.year));
         }
-
-        if (vsmovQuery.year) {
-            finalItems = finalItems.filter((m) => String(m.year) === String(vsmovQuery.year));
-        }
-
-        // Tính chính xác tổng số trang khi pha đầu gộp 2 nguồn & pha sau chuẩn 36/trang
-        let totalPages = 1;
-        let totalItems = finalItems.length;
-        if (mixedPages > 0) {
-            const vRemain = Math.max(0, vTotalItems - mixedPages * vStep);
-            const nRemain = Math.max(0, nTotalItems - mixedPages * nStep);
-            const tailRemain = Math.max(vRemain, nRemain);
-            totalPages = Math.max(mixedPages + Math.ceil(tailRemain / CATALOG_PAGE_SIZE), 1);
-            totalItems = mixedPages * CATALOG_PAGE_SIZE + tailRemain;
-        } else if (vTotalItems > 0) {
-            totalPages = Math.max(Math.ceil(vTotalItems / CATALOG_PAGE_SIZE), 1);
-            totalItems = vTotalItems;
-        } else if (nTotalItems > 0) {
-            totalPages = Math.max(Math.ceil(nTotalItems / CATALOG_PAGE_SIZE), 1);
-            totalItems = nTotalItems;
-        }
-
-        return {
-            data: {
-                items: finalItems,
-                titlePage: titlePage || 'Danh sách phim',
-                params: {
-                    pagination: {
-                        totalItems,
-                        totalItemsPerPage: CATALOG_PAGE_SIZE,
-                        currentPage: safePage,
-                        totalPages,
-                    },
-                },
-            },
-        };
+        return result;
     } catch {
         return null;
     }
@@ -966,18 +1088,18 @@ export const getMenuData = async () => {
     return null;
 };
 
-// 4. Tìm kiếm — Tìm kiếm đồng thời cả hai API
+// 4. Tìm kiếm — Tìm kiếm đồng thời cả hai API (dùng chung engine phân trang 36 phim/trang)
 export const searchMovies = async (keyword, page = 1) => {
     try {
-        const [vsmovRes, nguoncRes] = await Promise.allSettled([
-            client.get('/tim-kiem', { params: { keyword, page } }),
-            nguoncClient.get('/films/search', { params: { keyword, page } })
-        ]);
-
-        const vData = vsmovRes.status === 'fulfilled' ? vsmovRes.value.data : null;
-        const nData = nguoncRes.status === 'fulfilled' ? nguoncRes.value.data : null;
-
-        return normalizeMergedList(vData, nData, `Tìm kiếm: ${keyword}`, page);
+        return await fetchDualSourcePage({
+            vsmovUrl: '/tim-kiem',
+            vsmovParams: { keyword },
+            nguoncUrl: '/films/search',
+            nguoncParams: { keyword },
+            page,
+            supportsLimit: true,
+            titlePage: `Tìm kiếm: ${keyword}`,
+        });
     } catch {
         return null;
     }

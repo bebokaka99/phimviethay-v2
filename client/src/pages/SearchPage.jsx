@@ -29,8 +29,8 @@ const SearchPage = () => {
                     setMovies(data.data.items);
                     const pagination = data.data.params?.pagination;
                     if (pagination) {
-                        setTotalItems(pagination.totalItems);
-                        setTotalPages(Math.ceil(pagination.totalItems / pagination.totalItemsPerPage));
+                        setTotalItems(pagination.totalItems || data.data.items.length);
+                        setTotalPages(pagination.totalPages || Math.ceil(pagination.totalItems / pagination.totalItemsPerPage) || 1);
                     }
                 } else {
                     setMovies([]);
