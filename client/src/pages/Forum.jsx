@@ -63,12 +63,20 @@ const Forum = () => {
     const navigate = useNavigate();
     const [currentUser, setCurrentUser] = useState(getCurrentUser());
 
+    const [searchParams] = useSearchParams();
+    const targetPostParam = parseInt(searchParams.get('post') || '', 10) || null;
+    const shouldOpenCommentsParam = searchParams.get('openComments') === '1';
+    const initialMovieSlug = searchParams.get('movie') || '';
+    const initialMovieName = searchParams.get('movieName') || '';
+
     // Feed state
     const [reviews, setReviews] = useState([]);
     const [loading, setLoading] = useState(true);
     const [sort, setSort] = useState('latest'); // 'latest' | 'top_rated' | 'most_liked'
     const [onlyMine, setOnlyMine] = useState(false);
-    const [filterMovie, setFilterMovie] = useState(null); // { slug, name }
+    const [filterMovie, setFilterMovie] = useState(() => (
+        initialMovieSlug ? { slug: initialMovieSlug, name: initialMovieName || initialMovieSlug } : null
+    ));
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalReviews, setTotalReviews] = useState(0);
@@ -82,9 +90,6 @@ const Forum = () => {
     const [revealedSpoilers, setRevealedSpoilers] = useState(new Set());
     const [openComments, setOpenComments] = useState({}); // { [reviewId]: boolean }
     const [highlightedPostId, setHighlightedPostId] = useState(null);
-    const [searchParams] = useSearchParams();
-    const targetPostParam = parseInt(searchParams.get('post') || '', 10) || null;
-    const shouldOpenCommentsParam = searchParams.get('openComments') === '1';
 
     // Modal state
     const [showModal, setShowModal] = useState(false);

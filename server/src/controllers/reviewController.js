@@ -34,6 +34,16 @@ exports.getHighlights = async (req, res) => {
     }
 };
 
+exports.getMovieRatingStats = async (req, res) => {
+    try {
+        const data = await Review.getMovieRatingStats(req.params.slug);
+        res.json(data);
+    } catch (error) {
+        console.error('Error getting movie forum rating stats:', error);
+        res.status(500).json({ message: 'Lỗi tải điểm đánh giá cộng đồng.' });
+    }
+};
+
 exports.createReview = async (req, res) => {
     try {
         const { movie_slug, movie_name, movie_thumb, rating, feeling, title = '', content, is_spoil } = req.body;

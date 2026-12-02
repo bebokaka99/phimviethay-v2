@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { 
     FaPlay, FaClock, FaGlobe, FaStar, FaShareAlt, 
@@ -20,9 +20,10 @@ const LAZY_OPTS = { rootMargin: '400px' };
 // Danh sach tap chi render theo dot (tranh render 1 lan ca nghin nut).
 const EP_PAGE = 100;
 
-import { getMovieDetail, getMoviesBySlug, getMovieImages, IMG_URL } from '../services/movieService';
+import { getMovieDetail, getMoviesBySlug, getMovieImages, IMG_URL, slugifyText } from '../services/movieService';
 import { checkFavoriteStatus, toggleFavorite, getWatchHistory, getCurrentUser } from '../services/authService';
 import { getTmdbDetails } from '../services/tmdbService';
+import { getMovieRatingStats } from '../services/reviewService';
 
 // --- 1. SKELETON LOADING (Hiệu ứng xương mờ ảo) ---
 const DetailSkeleton = () => {
@@ -103,6 +104,7 @@ const MovieDetail = () => {
     const [gallery, setGallery] = useState([]);
     
     const [loading, setLoading] = useState(true);
+    const [forumRating, setForumRating] = useState({ reviewCount: 0, avgRating: null });
     const [isExpanded, setIsExpanded] = useState(false);
     const [toastMsg, setToastMsg] = useState('');
     const [isFavorite, setIsFavorite] = useState(false);
@@ -179,6 +181,7 @@ const MovieDetail = () => {
                     // lấy từ movie.actor (có sẵn trong response chi tiết)
                     // và tmdbData.cast (xem displayCasts bên dưới).
                     getTmdbDetails(data.movie).then(v => { if (isMounted) setTmdbData(v); });
+                    getMovieRatingStats(data.movie.slug).then(v => { if (isMounted) setForumRating(v); }).catch(() => {});
 
                     const currentUser = getCurrentUser();
                     if (currentUser) {
@@ -365,10 +368,30 @@ const MovieDetail = () => {
                             <h2 className="text-lg md:text-2xl text-gray-400 font-medium mt-2 italic">{movie.origin_name} ({movie.year})</h2>
                         </div>
 
-                        <div className="flex flex-wrap justify-center md:justify-start items-center gap-4 text-sm font-semibold text-gray-300">
+                        <div className="flex flex-wrap justify-center md:justify-start items-center gap-3 text-sm font-semibold text-gray-300">
                             <div className="flex items-center gap-1.5 text-yellow-400 bg-yellow-400/10 px-3 py-1.5 rounded-full border border-yellow-400/20">
                                 <FaStar /> <span className="text-white">{displayRating}</span> <span className="text-xs font-normal opacity-70">{displayVotes}</span>
                             </div>
+                            <Link
+                                to={`/dien-dan?movie=${encodeURIComponent(movie.slug)}&movieName=${encodeURIComponent(movie.name)}`}
+                                title="Điểm đánh giá tổng hợp từ Cộng đồng PhimVietHay (Diễn đàn)"
+                                style={{
+                                    backgroundColor: 'rgba(var(--accent-rgb, 229, 9, 20), 0.14)',
+                                    borderColor: 'rgba(var(--accent-rgb, 229, 9, 20), 0.42)',
+                                    color: 'var(--accent, #e50914)',
+                                }}
+                                className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-sm hover:opacity-90 transition"
+                            >
+                                <img src="/logo.png" alt="PhimVietHay" className="w-4 h-4 object-contain shrink-0" />
+                                <span className="font-black text-white">
+                                    {forumRating?.reviewCount > 0 ? `${forumRating.avgRating}/10` : 'Chưa có'}
+                                </span>
+                                <span className="text-xs font-semibold opacity-90">
+                                    {forumRating?.reviewCount > 0
+                                        ? `(${forumRating.reviewCount} đánh giá)`
+                                        : 'Điểm PhimVietHay'}
+                                </span>
+                            </Link>
                             <div className="flex items-center gap-1.5 bg-white/5 px-3 py-1.5 rounded-full border border-white/10">
                                 <FaClock className="text-[var(--accent)]" /> <span>{movie.time}</span>
                             </div>
@@ -379,11 +402,18 @@ const MovieDetail = () => {
 
                         {/* TAGS */}
                         <div className="flex flex-wrap justify-center md:justify-start gap-2">
-                            {movie.category?.map(c => (
-                                <span key={c.id} className="text-xs font-bold text-gray-400 bg-white/5 hover:bg-white/20 hover:text-white px-3 py-1.5 rounded-full transition cursor-pointer border border-white/5">
-                                    {c.name}
-                                </span>
-                            ))}
+                            {movie.category?.map(c => {
+                                const tagSlug = c.slug || slugifyText(c.name);
+                                return (
+                                    <Link
+                                        key={c.id || tagSlug || c.name}
+                                        to={`/the-loai/${tagSlug}`}
+                                        className="text-xs font-bold text-gray-300 bg-white/5 hover:bg-[var(--accent)]/20 hover:text-white hover:border-[var(--accent)]/50 px-3 py-1.5 rounded-full transition border border-white/10"
+                                    >
+                                        {c.name}
+                                    </Link>
+                                );
+                            })}
                         </div>
 
                         {/* DESCRIPTION */}

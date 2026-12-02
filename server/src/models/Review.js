@@ -202,6 +202,21 @@ class Review {
         const [result] = await db.execute('DELETE FROM reviews WHERE id = ?', [reviewId]);
         return result.affectedRows > 0;
     }
+
+    static async getMovieRatingStats(movieSlug) {
+        if (!movieSlug) return { movie_slug: '', reviewCount: 0, avgRating: null };
+        const cleanSlug = String(movieSlug).trim();
+        const [[row]] = await db.execute(
+            'SELECT COUNT(*) AS reviewCount, ROUND(AVG(rating), 1) AS avgRating FROM reviews WHERE movie_slug = ?',
+            [cleanSlug]
+        );
+        const count = Number(row?.reviewCount || 0);
+        return {
+            movie_slug: cleanSlug,
+            reviewCount: count,
+            avgRating: count > 0 && row?.avgRating !== null ? Number(row.avgRating) : null,
+        };
+    }
 }
 
 module.exports = Review;

@@ -369,8 +369,9 @@ const startBootController = () => {
         delete window.bcHidePlayerLoad;
     };
 };
-import { getMovieDetail, getMoviesBySlug, getMoviePeoples, IMG_URL } from '../services/movieService';
+import { getMovieDetail, getMoviesBySlug, getMoviePeoples, IMG_URL, slugifyText } from '../services/movieService';
 import { setWatchHistory, checkFavoriteStatus, toggleFavorite } from '../services/authService';
+import { getMovieRatingStats } from '../services/reviewService';
 import { saveWatchProgress, getSavedProgress } from '../components/movies/ContinueWatchingRow';
 import SaveToPlaylistModal from '../components/movies/SaveToPlaylistModal';
 import logoImg from '../assets/logo.png';
@@ -731,6 +732,17 @@ const WatchMovie = () => {
     const epListRef = useRef(null);
     const epBtnRefs = useRef({});
     const [jumpSlug, setJumpSlug] = useState(null);
+    const [forumRating, setForumRating] = useState({ reviewCount: 0, avgRating: null });
+    const [infoExpanded, setInfoExpanded] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mq = window.matchMedia('(min-width: 1024px)');
+        const onChange = (e) => setIsDesktop(e.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
     // --- Lazy: binh luan + phim tuong tu ---
     const [commentSectionRef, commentsVisible] = useOnScreen(LAZY_OPTS);
     const [relatedSectionRef, relatedVisible] = useOnScreen(LAZY_OPTS);
@@ -776,6 +788,7 @@ const WatchMovie = () => {
 
                     // Phu: chay nen, khong chan trinh phat
                     getMoviePeoples(slug).then(res => setCasts(res || []));
+                    getMovieRatingStats(data.movie.slug).then(setForumRating).catch(() => {});
                     checkFavoriteStatus(data.movie.slug).then(setIsFavorite).catch(() => { });
                 }
             } catch (error) { console.error(error); } finally { setLoading(false); }
@@ -1111,9 +1124,83 @@ const WatchMovie = () => {
 
     const nextEp = getNextEpisode();
     const bgImage = `${IMG_URL}${movie.poster_url || movie.thumb_url}`;
+    const posterImg = `${IMG_URL}${movie.thumb_url || movie.poster_url}`;
     const pageTitle = `Xem phim ${movie.name} - Tập ${currentEpisode?.name} | PhimVietHay`;
     const ratingVal = Number(movie.tmdb?.vote_average || movie.vote_average || 0);
     const voteCount = movie.tmdb?.vote_count || 0;
+    const cleanContent = String(movie.content || '').replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+
+    const renderEpisodesPanel = () => (
+        <div className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden flex flex-col max-h-[430px] lg:max-h-[500px] shadow-2xl">
+            <div className="p-4 bg-white/5 border-b border-white/10 flex flex-col gap-3">
+                <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-white flex items-center gap-2 text-sm uppercase tracking-wider"><FaList className="text-[var(--accent)]" /> Chọn Tập</h3>
+                    <span className="text-xs text-gray-400 bg-white/10 px-2 py-0.5 rounded-full">{displayEpisodes?.server_data?.length || 0} tập</span>
+                </div>
+                <div className="flex gap-2">
+                    <button
+                        onClick={() => setEpSort(epSort === 'asc' ? 'desc' : 'asc')}
+                        title={epSort === 'asc' ? 'Đang xếp tăng dần 1 → N, bấm để đảo thành N → 1' : 'Đang xếp giảm dần N → 1, bấm để đảo thành 1 → N'}
+                        className="flex items-center gap-1 px-2.5 py-2 text-[11px] font-bold rounded-lg bg-white/5 border border-white/10 text-gray-200 hover:bg-white/10 hover:text-white transition whitespace-nowrap"
+                    >
+                        {epSort === 'asc' ? <><FaSortAmountUp className="text-[var(--accent)]" /> 1 → N</> : <><FaSortAmountDown className="text-[var(--accent)]" /> N → 1</>}
+                    </button>
+                    <div className="flex flex-1 gap-1">
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            value={epQuery}
+                            onChange={(e) => { setEpQuery(e.target.value); setEpSearchMsg(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') handleSearchEpisode(); }}
+                            placeholder="Tìm tập... (VD: 500)"
+                            className="min-w-0 flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-2 text-xs text-white placeholder-gray-500 outline-none focus:border-[var(--accent)]"
+                        />
+                        <button onClick={handleSearchEpisode} title="Nhảy tới tập" className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition flex items-center">
+                            <FaSearch className="text-xs" />
+                        </button>
+                    </div>
+                </div>
+                {epSearchMsg && <p className="text-[11px] text-red-400 font-medium">{epSearchMsg}</p>}
+                {episodes.length > 1 && (
+                    <div className="flex flex-wrap gap-2 p-1 bg-black/20 rounded-lg">
+                        {episodes.map((s, i) => (
+                            <button key={i} onClick={() => setCurrentServer(i)} className={`px-3 py-1.5 text-[10px] font-bold rounded-md transition-all duration-300 flex-1 ${currentServer === i ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-md' : 'text-gray-400 hover:bg-white/10 hover:text-white'}`}>{s.server_name}</button>
+                        ))}
+                    </div>
+                )}
+            </div>
+            <div ref={epListRef} className="flex-1 overflow-y-auto custom-scrollbar p-3 bg-black/20">
+                {epWinStart > 0 && (
+                    <button
+                        onClick={() => { setEpWinStart(Math.max(0, epWinStart - EP_PAGE)); setEpWinCount(epWinCount + EP_PAGE); }}
+                        className="mb-3 w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition"
+                    >
+                        ↑ Xem các tập trước
+                    </button>
+                )}
+                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-4 gap-2">
+                    {visibleEpisodes.map((ep, idx) => {
+                        const isActive = currentEpisode?.slug === ep.slug;
+                        const isWatched = watchedEpisodes.includes(ep.slug);
+                        return (
+                            <button key={`${ep.slug}-${idx}`} ref={(el) => { if (el) epBtnRefs.current[ep.slug] = el; else delete epBtnRefs.current[ep.slug]; }} onClick={() => handleChangeEpisode(ep)} className={`relative h-10 rounded-lg text-xs font-bold transition-all duration-300 border overflow-hidden group ${isActive ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white border-[var(--accent)] shadow-[0_0_15px_rgba(220,38,38,0.4)] scale-105 z-10' : isWatched ? 'bg-gray-800/50 text-gray-500 border-white/5 hover:bg-gray-700/50' : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white hover:border-white/30'}`}>
+                                {isActive && <span className="absolute inset-0 bg-white/20 animate-pulse-slow mix-blend-overlay"></span>}
+                                {ep.name}
+                            </button>
+                        );
+                    })}
+                </div>
+                {epWinStart + epWinCount < sortedEpisodes.length && (
+                    <button
+                        onClick={() => setEpWinCount(epWinCount + EP_PAGE)}
+                        className="mt-3 w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition"
+                    >
+                        Hiển thị thêm ({sortedEpisodes.length - epWinStart - epWinCount} tập còn lại)
+                    </button>
+                )}
+            </div>
+        </div>
+    );
 
     return (
         <div className={`min-h-screen font-sans transition-colors duration-700 text-white overflow-x-hidden selection:bg-[var(--accent)] selection:text-white`}>
@@ -1305,20 +1392,138 @@ const WatchMovie = () => {
                             </p>
                         )}
 
+                        {!isDesktop && !isLightOff && (
+                            <div className="mt-5 px-4 md:px-0">
+                                {renderEpisodesPanel()}
+                            </div>
+                        )}
+
                         {!isLightOff && (
-                            <div className="mt-8 space-y-8 px-4 md:px-0">
-                                <div className="bg-black/50 p-6 md:p-8 rounded-2xl border border-white/10 backdrop-blur-sm shadow-2xl relative overflow-hidden">
-                                    <div className="absolute top-0 right-0 -mt-20 -mr-20 w-64 h-64 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(220, 38, 38, 0.16) 0%, transparent 70%)' }}></div>
-                                    <h1 className="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-300 mb-4">{movie.name}</h1>
-                                    <div className="flex flex-wrap items-center gap-3 text-sm mb-5">
-                                        <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white px-3 py-1 rounded-md font-bold text-xs shadow-lg shadow-red-900/20 uppercase tracking-wider">{movie.quality || 'HD'}</span>
-                                        <span className="flex items-center gap-1 bg-yellow-500/20 text-yellow-500 px-3 py-1 rounded-md font-bold border border-yellow-500/20"><FaStar /> {ratingVal > 0 ? ratingVal.toFixed(1) : 'N/A'} <span className="text-yellow-300/70 font-normal text-xs ml-1">({voteCount})</span></span>
-                                        <span className="flex items-center gap-1 text-gray-300 bg-white/5 px-3 py-1 rounded-md border border-white/10"><FaClock className="text-[var(--accent)]" /> {movie.time}</span>
-                                        <span className="text-gray-300 bg-white/5 px-3 py-1 rounded-md border border-white/10">{movie.year}</span>
-                                        <span className="flex items-center gap-1 text-gray-300 bg-white/5 px-3 py-1 rounded-md border border-white/10"><FaGlobe className="text-[var(--accent)]" /> {movie.country?.[0]?.name}</span>
+                            <div className="mt-6 md:mt-8 space-y-8 px-4 md:px-0">
+                                <div className="bg-black/50 p-5 md:p-6 rounded-2xl border border-white/10 backdrop-blur-sm shadow-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 -mt-20 -mr-20 w-64 h-64 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(var(--accent-rgb, 220, 38, 38), 0.16) 0%, transparent 70%)' }}></div>
+                                    <div className="flex flex-col sm:flex-row gap-5 md:gap-6 items-start relative z-10">
+                                        {/* Poster thu gọn theo bố cục trang chi tiết */}
+                                        <Link
+                                            to={`/phim/${movie.slug}`}
+                                            className="w-[120px] sm:w-[140px] md:w-[155px] shrink-0 mx-auto sm:mx-0 aspect-[2/3] rounded-xl overflow-hidden shadow-xl border border-white/15 bg-black/40 group/poster"
+                                        >
+                                            <img
+                                                src={posterImg}
+                                                alt={movie.name}
+                                                className="w-full h-full object-cover group-hover/poster:scale-105 transition-transform duration-500"
+                                            />
+                                        </Link>
+
+                                        {/* Thông tin & Tag cập nhật chính xác */}
+                                        <div className="flex-1 min-w-0 w-full space-y-3.5 text-center sm:text-left">
+                                            <div>
+                                                <div className="flex flex-wrap justify-center sm:justify-start items-center gap-1.5 mb-2">
+                                                    <span className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-white text-[10px] font-bold uppercase tracking-wider shadow">
+                                                        {movie.quality || 'HD'}
+                                                    </span>
+                                                    {movie.lang && (
+                                                        <span className="px-2.5 py-0.5 rounded border border-white/15 bg-white/5 text-gray-200 text-[10px] font-bold uppercase">
+                                                            {movie.lang}
+                                                        </span>
+                                                    )}
+                                                    {movie.episode_current && (
+                                                        <span className="px-2.5 py-0.5 rounded border border-white/15 bg-white/5 text-gray-200 text-[10px] font-bold">
+                                                            {movie.episode_current}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-300 leading-tight">
+                                                    {movie.name}
+                                                </h1>
+                                                {(movie.origin_name || movie.year) && (
+                                                    <h2 className="text-xs sm:text-sm text-gray-400 italic mt-1 font-medium">
+                                                        {movie.origin_name}{movie.year ? ` (${movie.year})` : ''}
+                                                    </h2>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap justify-center sm:justify-start items-center gap-2 text-xs font-semibold">
+                                                <span className="flex items-center gap-1 bg-yellow-500/15 text-yellow-400 px-2.5 py-1 rounded-full border border-yellow-500/25 font-bold">
+                                                    <FaStar /> <span className="text-white">{ratingVal > 0 ? ratingVal.toFixed(1) : 'N/A'}</span>
+                                                    {voteCount > 0 && <span className="text-yellow-300/70 font-normal text-[11px]">({voteCount})</span>}
+                                                </span>
+
+                                                <Link
+                                                    to={`/dien-dan?movie=${encodeURIComponent(movie.slug)}&movieName=${encodeURIComponent(movie.name)}`}
+                                                    title="Điểm đánh giá từ Cộng đồng PhimVietHay"
+                                                    style={{
+                                                        backgroundColor: 'rgba(var(--accent-rgb, 229, 9, 20), 0.14)',
+                                                        borderColor: 'rgba(var(--accent-rgb, 229, 9, 20), 0.42)',
+                                                        color: 'var(--accent, #e50914)',
+                                                    }}
+                                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-bold hover:opacity-90 transition"
+                                                >
+                                                    <img src="/logo.png" alt="PhimVietHay" className="w-3.5 h-3.5 object-contain shrink-0" />
+                                                    <span className="text-white font-black">
+                                                        {forumRating?.reviewCount > 0 ? `${forumRating.avgRating}/10` : 'Chưa có'}
+                                                    </span>
+                                                    <span className="text-[11px] font-semibold opacity-90">
+                                                        {forumRating?.reviewCount > 0 ? `(${forumRating.reviewCount})` : 'Điểm PVH'}
+                                                    </span>
+                                                </Link>
+
+                                                {movie.time && (
+                                                    <span className="flex items-center gap-1 text-gray-300 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
+                                                        <FaClock className="text-[var(--accent)]" /> {movie.time}
+                                                    </span>
+                                                )}
+                                                {movie.country?.[0]?.name && (
+                                                    movie.country[0].slug ? (
+                                                        <Link
+                                                            to={`/quoc-gia/${movie.country[0].slug}`}
+                                                            className="flex items-center gap-1 text-gray-300 hover:text-white bg-white/5 hover:bg-white/15 px-2.5 py-1 rounded-full border border-white/10 transition"
+                                                        >
+                                                            <FaGlobe className="text-[var(--accent)]" /> {movie.country[0].name}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="flex items-center gap-1 text-gray-300 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
+                                                            <FaGlobe className="text-[var(--accent)]" /> {movie.country[0].name}
+                                                        </span>
+                                                    )
+                                                )}
+                                            </div>
+
+                                            {Array.isArray(movie.category) && movie.category.length > 0 && (
+                                                <div className="flex flex-wrap justify-center sm:justify-start gap-1.5">
+                                                    {movie.category.map((c) => {
+                                                        const catSlug = c.slug || slugifyText(c.name);
+                                                        return (
+                                                            <Link
+                                                                key={c.id || catSlug || c.name}
+                                                                to={`/the-loai/${catSlug}`}
+                                                                className="text-[11px] font-bold text-gray-300 bg-white/5 hover:bg-[var(--accent)]/20 hover:text-white hover:border-[var(--accent)]/50 px-2.5 py-1 rounded-full transition border border-white/10"
+                                                            >
+                                                                {c.name}
+                                                            </Link>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+
+                                            {cleanContent && (
+                                                <div className="text-left bg-black/25 rounded-xl p-3.5 border border-white/5">
+                                                    <p className={`text-gray-300 text-xs sm:text-sm leading-relaxed ${infoExpanded ? '' : 'line-clamp-3'}`}>
+                                                        {cleanContent}
+                                                    </p>
+                                                    {cleanContent.length > 220 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setInfoExpanded((v) => !v)}
+                                                            className="mt-1.5 text-[11px] font-bold text-[var(--accent)] hover:opacity-80"
+                                                        >
+                                                            {infoExpanded ? 'Thu gọn' : 'Đọc thêm'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
-                                    <h2 className="text-base text-gray-400 italic mb-5 border-b border-white/5 pb-4 font-medium">{movie.origin_name}</h2>
-                                    <p className="text-gray-200 text-sm leading-relaxed line-clamp-4 md:line-clamp-none">{movie.content?.replace(/<[^>]*>?/gm, '')}</p>
                                 </div>
                                 {/* Binh luan — lazy: chi mount (kem fetch /comments) khi sap vao viewport */}
                                 <div ref={commentSectionRef}>
@@ -1334,76 +1539,7 @@ const WatchMovie = () => {
 
                     {!isTheater && !isLightOff && (
                         <div className={`w-full lg:w-[28%] flex flex-col gap-6 transition-all duration-700 ${isLightOff ? 'opacity-20 blur-sm' : 'opacity-100'} px-4 md:px-0`}>
-                            <div className="bg-black/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden flex flex-col max-h-[500px] shadow-2xl">
-                                <div className="p-4 bg-white/5 border-b border-white/10 flex flex-col gap-3">
-                                    <div className="flex justify-between items-center">
-                                        <h3 className="font-bold text-white flex items-center gap-2 text-sm uppercase tracking-wider"><FaList className="text-[var(--accent)]" /> Chọn Tập</h3>
-                                        <span className="text-xs text-gray-400 bg-white/10 px-2 py-0.5 rounded-full">{displayEpisodes?.server_data?.length || 0} tập</span>
-                                    </div>
-                                    {/* Sap xep + tim tap */}
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => setEpSort(epSort === 'asc' ? 'desc' : 'asc')}
-                                            title={epSort === 'asc' ? 'Đang xếp tăng dần 1 → N, bấm để đảo thành N → 1' : 'Đang xếp giảm dần N → 1, bấm để đảo thành 1 → N'}
-                                            className="flex items-center gap-1 px-2.5 py-2 text-[11px] font-bold rounded-lg bg-white/5 border border-white/10 text-gray-200 hover:bg-white/10 hover:text-white transition whitespace-nowrap"
-                                        >
-                                            {epSort === 'asc' ? <><FaSortAmountUp className="text-[var(--accent)]" /> 1 → N</> : <><FaSortAmountDown className="text-[var(--accent)]" /> N → 1</>}
-                                        </button>
-                                        <div className="flex flex-1 gap-1">
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                value={epQuery}
-                                                onChange={(e) => { setEpQuery(e.target.value); setEpSearchMsg(''); }}
-                                                onKeyDown={(e) => { if (e.key === 'Enter') handleSearchEpisode(); }}
-                                                placeholder="Tìm tập... (VD: 500)"
-                                                className="min-w-0 flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-2 text-xs text-white placeholder-gray-500 outline-none focus:border-[var(--accent)]"
-                                            />
-                                            <button onClick={handleSearchEpisode} title="Nhảy tới tập" className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition flex items-center">
-                                                <FaSearch className="text-xs" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                    {epSearchMsg && <p className="text-[11px] text-red-400 font-medium">{epSearchMsg}</p>}
-                                    {episodes.length > 1 && (
-                                        <div className="flex flex-wrap gap-2 p-1 bg-black/20 rounded-lg">
-                                            {episodes.map((s, i) => (
-                                                <button key={i} onClick={() => setCurrentServer(i)} className={`px-3 py-1.5 text-[10px] font-bold rounded-md transition-all duration-300 flex-1 ${currentServer === i ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-md' : 'text-gray-400 hover:bg-white/10 hover:text-white'}`}>{s.server_name}</button>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                                <div ref={epListRef} className="flex-1 overflow-y-auto custom-scrollbar p-3 bg-black/20">
-                                    {epWinStart > 0 && (
-                                        <button
-                                            onClick={() => { setEpWinStart(Math.max(0, epWinStart - EP_PAGE)); setEpWinCount(epWinCount + EP_PAGE); }}
-                                            className="mb-3 w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition"
-                                        >
-                                            ↑ Xem các tập trước
-                                        </button>
-                                    )}
-                                    <div className="grid grid-cols-4 gap-2">
-                                        {visibleEpisodes.map((ep, idx) => {
-                                            const isActive = currentEpisode?.slug === ep.slug;
-                                            const isWatched = watchedEpisodes.includes(ep.slug);
-                                            return (
-                                                <button key={`${ep.slug}-${idx}`} ref={(el) => { if (el) epBtnRefs.current[ep.slug] = el; else delete epBtnRefs.current[ep.slug]; }} onClick={() => handleChangeEpisode(ep)} className={`relative h-10 rounded-lg text-xs font-bold transition-all duration-300 border overflow-hidden group ${isActive ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white border-[var(--accent)] shadow-[0_0_15px_rgba(220,38,38,0.4)] scale-105 z-10' : isWatched ? 'bg-gray-800/50 text-gray-500 border-white/5 hover:bg-gray-700/50' : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white hover:border-white/30'}`}>
-                                                    {isActive && <span className="absolute inset-0 bg-white/20 animate-pulse-slow mix-blend-overlay"></span>}
-                                                    {ep.name}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                    {epWinStart + epWinCount < sortedEpisodes.length && (
-                                        <button
-                                            onClick={() => setEpWinCount(epWinCount + EP_PAGE)}
-                                            className="mt-3 w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition"
-                                        >
-                                            Hiển thị thêm ({sortedEpisodes.length - epWinStart - epWinCount} tập còn lại)
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
+                            {isDesktop && renderEpisodesPanel()}
 
                             {/* Phim tương tự — vòng 4 (23/11/2026): theo ảnh user gửi,
                                 bỏ header chữ khô "Phim tương tự / Xem tất cả" và

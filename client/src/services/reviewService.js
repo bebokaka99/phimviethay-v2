@@ -49,3 +49,13 @@ export const deleteReview = async (id) => {
         throw error.response?.data?.message || 'Lỗi khi xóa bài viết';
     }
 };
+
+export const getMovieRatingStats = async (slug) => {
+    if (!slug) return { movie_slug: '', reviewCount: 0, avgRating: null };
+    try {
+        const res = await axios.get(`/reviews/movie/${encodeURIComponent(slug)}/stats`);
+        return res || { movie_slug: slug, reviewCount: 0, avgRating: null };
+    } catch {
+        return { movie_slug: slug, reviewCount: 0, avgRating: null };
+    }
+};
