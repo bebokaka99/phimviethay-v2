@@ -50,9 +50,28 @@ const FilterPill = ({ label, active, onClick }) => (
 );
 
 // Hàng bộ lọc kiểu Accordion thu gọn giống tab Profile
-const FilterAccordionRow = ({ label, icon, items, activeValue, onSelect, gridClass, disabled = false, hint = '', defaultOpen = true }) => {
+const FilterAccordionRow = ({
+    label,
+    icon,
+    items,
+    activeValue,
+    onSelect,
+    gridClass,
+    disabled = false,
+    hint = '',
+    defaultOpen = true,
+    multiple = false,
+}) => {
     const [isOpen, setIsOpen] = useState(defaultOpen);
-    const activeItem = items?.find(it => (it.slug !== undefined ? it.slug : it.value) === activeValue);
+    const activeValues = multiple
+        ? (Array.isArray(activeValue) ? activeValue : [])
+        : (activeValue ? [activeValue] : []);
+
+    const activeLabels = activeValues
+        .map((val) => items?.find((it) => (it.slug !== undefined ? it.slug : it.value) === val)?.name)
+        .filter(Boolean);
+
+    const badgeText = activeLabels.length > 0 ? activeLabels.join(', ') : '';
 
     return (
         <div className="border border-white/10 rounded-2xl bg-black/25 overflow-hidden">
@@ -66,9 +85,15 @@ const FilterAccordionRow = ({ label, icon, items, activeValue, onSelect, gridCla
                         {icon}
                     </span>
                     <span className="text-xs font-bold uppercase tracking-wider text-gray-200">{label}</span>
-                    {activeItem && (
-                        <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/40 font-bold truncate max-w-[140px]">
-                            {activeItem.name}
+                    {multiple && (
+                        <span className="text-[10px] font-semibold text-gray-400 hidden sm:inline">(Chọn nhiều)</span>
+                    )}
+                    {badgeText && (
+                        <span
+                            title={badgeText}
+                            className="text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/40 font-bold truncate max-w-[200px]"
+                        >
+                            {badgeText}
                         </span>
                     )}
                 </div>
@@ -80,10 +105,21 @@ const FilterAccordionRow = ({ label, icon, items, activeValue, onSelect, gridCla
             {isOpen && (
                 <div className="px-4 pb-4 pt-1 border-t border-white/5">
                     <div className={`${gridClass} ${disabled ? 'opacity-40 pointer-events-none' : ''} max-h-52 overflow-y-auto custom-scrollbar pr-1`}>
-                        <FilterPill label="Tất cả" active={activeValue === ''} onClick={() => onSelect('')} />
+                        <FilterPill
+                            label="Tất cả"
+                            active={activeValues.length === 0}
+                            onClick={() => onSelect('')}
+                        />
                         {items?.map((item) => {
                             const val = item.slug !== undefined ? item.slug : item.value;
-                            return <FilterPill key={val} label={item.name} active={activeValue === val} onClick={() => onSelect(val)} />;
+                            return (
+                                <FilterPill
+                                    key={val}
+                                    label={item.name}
+                                    active={activeValues.includes(val)}
+                                    onClick={() => onSelect(val)}
+                                />
+                            );
                         })}
                     </div>
                     {disabled && hint && (
@@ -131,35 +167,66 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
 };
 
 const deriveEffective = (group, slug, searchParams) => {
-    const urlType = group === 'danh-sach' ? slug : '';
-    let urlCat = searchParams.get('category') ? searchParams.get('category').split(',')[0] : '';
-    let urlCountry = searchParams.get('country') ? searchParams.get('country').split(',')[0] : '';
-    const urlYear = searchParams.get('year') || '';
-    if (group === 'the-loai') urlCat = slug;
-    if (group === 'quoc-gia') urlCountry = slug;
+    const paramType = searchParams.get('type') || '';
+    const urlType = (group === 'danh-sach' ? slug : '') || paramType;
+    const type = urlType && urlType !== 'phim-moi' && urlType !== 'phim-moi-cap-nhat' ? urlType : '';
 
-    let apiSlug = 'phim-moi', apiType = 'danh-sach';
-    const eff = { category: '', country: '', type: '', year: '' };
-    if (urlType && urlType !== 'phim-moi') {
-        apiSlug = urlType; apiType = 'danh-sach'; eff.type = urlType;
-        if (urlType === 'hoat-hinh') { eff.country = urlCountry; eff.year = urlYear; }
-    } else if (urlCat) {
-        apiSlug = urlCat; apiType = 'the-loai';
-        eff.category = urlCat; eff.country = urlCountry; eff.year = urlYear;
-    } else if (urlCountry) {
-        apiSlug = urlCountry; apiType = 'quoc-gia';
-        eff.country = urlCountry; eff.year = urlYear;
+    const paramCats = (searchParams.get('category') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const slugCats = group === 'the-loai' && slug
+        ? slug.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+    const categories = [...new Set([...slugCats, ...paramCats])];
+
+    const paramCountry = (searchParams.get('country') || '').split(',')[0].trim();
+    const country = group === 'quoc-gia' ? (slug || '') : paramCountry;
+
+    const year = group === 'nam' ? (slug || '') : (searchParams.get('year') || '').trim();
+
+    let apiSlug = 'phim-moi';
+    let apiType = 'danh-sach';
+
+    // Nếu chọn Hoạt hình kèm các thể loại khác -> giao trực tiếp theo đa thể loại gồm 'hoat-hinh'
+    const effectiveCats = type === 'hoat-hinh' && categories.length > 0 && !categories.includes('hoat-hinh')
+        ? ['hoat-hinh', ...categories]
+        : categories;
+
+    if (effectiveCats.length > 0) {
+        apiType = 'the-loai';
+        apiSlug = effectiveCats[0];
+    } else if (type === 'hoat-hinh') {
+        apiType = 'danh-sach';
+        apiSlug = 'hoat-hinh';
+    } else if (country) {
+        apiType = 'quoc-gia';
+        apiSlug = country;
+    } else if (year) {
+        apiType = 'nam';
+        apiSlug = year;
+    } else if (type) {
+        apiType = 'danh-sach';
+        apiSlug = type;
     }
-    return { apiSlug, apiType, ...eff };
+
+    return { apiSlug, apiType, categories, effectiveCats, country, type, year };
 };
 
 const buildFilterParams = (apiType, apiSlug, eff) => {
     const params = {};
+    if (eff.effectiveCats && eff.effectiveCats.length > 1) {
+        params.categories = eff.effectiveCats;
+    }
     if (apiType === 'the-loai') {
         if (eff.country) params.country = eff.country;
         if (eff.year) params.year = eff.year;
+        if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
     } else if (apiType === 'quoc-gia') {
         if (eff.year) params.year = eff.year;
+        if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
+    } else if (apiType === 'nam') {
+        if (eff.type && eff.type !== 'hoat-hinh') params.type = eff.type;
     } else if (apiType === 'danh-sach' && apiSlug === 'hoat-hinh') {
         if (eff.country) params.country = eff.country;
         if (eff.year) params.year = eff.year;
@@ -174,7 +241,9 @@ const deriveTitleAndTags = (eff, menuData) => {
         const name = eff.type === 'tv-shows' ? 'Phim Bộ' : FILTER_DATA.type.find(t => t.value === eff.type)?.name;
         pushTag(name);
     }
-    if (eff.category) pushTag(menuData.theLoai.find(i => i.slug === eff.category)?.name);
+    (eff.categories || []).forEach((catSlug) => {
+        pushTag(menuData.theLoai.find(i => i.slug === catSlug)?.name);
+    });
     if (eff.country) pushTag(menuData.quocGia.find(i => i.slug === eff.country)?.name);
     if (eff.year) pushTag(eff.year);
     return { tags, titleParts };
@@ -194,13 +263,11 @@ const Catalog = ({ group }) => {
     const [apiTitle, setApiTitle] = useState('');
     const [showFilter, setShowFilter] = useState(false);
     const [sortOrder, setSortOrder] = useState(urlSort); // Mặc định mới nhất theo năm ('year_desc' | 'year_asc')
-    const [selectedFilters, setSelectedFilters] = useState({ category: '', country: '', type: '', year: '' });
+    const [selectedFilters, setSelectedFilters] = useState({ categories: [], country: '', type: '', year: '' });
 
     useEffect(() => {
         setSortOrder(urlSort);
     }, [urlSort]);
-
-    const yearEnabled = !!selectedFilters.category || !!selectedFilters.country || selectedFilters.type === 'hoat-hinh';
 
     const visibleGenres = menuData.theLoai.filter(g => !HIDDEN_GENRE_SLUGS.includes(g.slug));
     const visibleCountries = menuData.quocGia.filter(c => !HIDDEN_COUNTRY_SLUGS.includes(c.slug));
@@ -208,8 +275,8 @@ const Catalog = ({ group }) => {
     useEffect(() => { getMenuData().then(data => data && setMenuData(data)); }, []);
 
     useEffect(() => {
-        const { category, country, type, year } = deriveEffective(group, slug, searchParams);
-        setSelectedFilters({ category, country, type, year });
+        const { categories, country, type, year } = deriveEffective(group, slug, searchParams);
+        setSelectedFilters({ categories, country, type, year });
     }, [group, slug, searchParams]);
 
     useEffect(() => {
@@ -217,17 +284,17 @@ const Catalog = ({ group }) => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const { apiSlug, apiType, category, country, type, year } = deriveEffective(group, slug, searchParams);
-                const filterParams = buildFilterParams(apiType, apiSlug, { category, country, type, year });
+                const eff = deriveEffective(group, slug, searchParams);
+                const filterParams = buildFilterParams(eff.apiType, eff.apiSlug, eff);
 
-                const data = await getMoviesBySlug(apiSlug, currentPage, apiType, filterParams);
+                const data = await getMoviesBySlug(eff.apiSlug, currentPage, eff.apiType, filterParams);
                 if (data?.data?.items) {
                     setMovies(data.data.items);
                     setApiTitle(data.data.titlePage || 'Danh sách phim');
                     const pagination = data.data.params?.pagination;
-                    if (pagination) setTotalPages(Math.ceil(pagination.totalItems / pagination.totalItemsPerPage));
-                } else { setMovies([]); }
-            } catch (error) { console.error(error); } finally { setLoading(false); }
+                    if (pagination) setTotalPages(pagination.totalPages || Math.ceil(pagination.totalItems / pagination.totalItemsPerPage) || 1);
+                } else { setMovies([]); setTotalPages(1); }
+            } catch (error) { console.error(error); setMovies([]); } finally { setLoading(false); }
         };
         fetchData();
     }, [slug, currentPage, group, searchParams]);
@@ -258,11 +325,13 @@ const Catalog = ({ group }) => {
     const title = titleParts.length > 0 ? titleParts.join(' • ') : (apiTitle || 'Danh sách phim');
 
     const handleApplyFilter = () => {
-        const { category, country, type, year } = selectedFilters;
+        const { categories, country, type, year } = selectedFilters;
         let path = '/danh-sach/phim-moi';
         const params = new URLSearchParams();
-        if (category) {
-            path = `/the-loai/${category}`;
+        if (categories.length > 0) {
+            path = `/the-loai/${categories[0]}`;
+            if (categories.length > 1) params.set('category', categories.join(','));
+            if (type) params.set('type', type);
             if (country) params.set('country', country);
             if (year) params.set('year', year);
         } else if (type === 'hoat-hinh') {
@@ -271,9 +340,14 @@ const Catalog = ({ group }) => {
             if (year) params.set('year', year);
         } else if (country) {
             path = `/quoc-gia/${country}`;
+            if (type) params.set('type', type);
             if (year) params.set('year', year);
         } else if (type) {
             path = `/danh-sach/${type}`;
+            if (year) params.set('year', year);
+        } else if (year) {
+            path = '/danh-sach/phim-moi';
+            params.set('year', year);
         }
         if (sortOrder === 'year_asc') params.set('sort', 'year_asc');
         params.set('page', '1');
@@ -282,28 +356,28 @@ const Catalog = ({ group }) => {
     };
 
     const handleClearFilter = () => {
-        setSelectedFilters({ category: '', country: '', type: '', year: '' });
+        setSelectedFilters({ categories: [], country: '', type: '', year: '' });
         setSortOrder('year_desc');
         navigate('/danh-sach/phim-moi');
         setShowFilter(false);
     };
 
-    const setFilterValue = (key, value) => {
-        setSelectedFilters(prev => {
-            if (key === 'year' && value) {
-                const enabled = !!prev.category || !!prev.country || prev.type === 'hoat-hinh';
-                if (!enabled) return prev;
-            }
-            const next = { ...prev, [key]: value };
-            if (key === 'category' && value) { next.type = ''; }
-            if (key === 'country' && value) { if (next.type && next.type !== 'hoat-hinh') next.type = ''; }
-            if (key === 'type' && value) {
-                if (value === 'hoat-hinh') { next.category = ''; }
-                else { next.category = ''; next.country = ''; next.year = ''; }
-            }
-            if (next.year && !next.category && !next.country && next.type !== 'hoat-hinh') next.year = '';
-            return next;
+    const toggleCategoryFilter = (catSlug) => {
+        setSelectedFilters((prev) => {
+            if (!catSlug) return { ...prev, categories: [] };
+            const exists = prev.categories.includes(catSlug);
+            const nextCats = exists
+                ? prev.categories.filter((c) => c !== catSlug)
+                : [...prev.categories, catSlug];
+            return { ...prev, categories: nextCats };
         });
+    };
+
+    const setFilterValue = (key, value) => {
+        setSelectedFilters(prev => ({
+            ...prev,
+            [key]: value === '' ? '' : (prev[key] === value ? '' : value),
+        }));
     };
 
     const handlePageChange = (newPage) => {
@@ -417,10 +491,11 @@ const Catalog = ({ group }) => {
                                 label="Thể loại"
                                 icon={<FaTags className="text-yellow-400" />}
                                 items={visibleGenres}
-                                activeValue={selectedFilters.category}
-                                onSelect={(val) => setFilterValue('category', val)}
+                                activeValue={selectedFilters.categories}
+                                onSelect={toggleCategoryFilter}
                                 gridClass="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-1.5"
                                 defaultOpen={true}
+                                multiple={true}
                             />
                             <FilterAccordionRow
                                 label="Quốc gia"
@@ -438,8 +513,6 @@ const Catalog = ({ group }) => {
                                 activeValue={selectedFilters.year}
                                 onSelect={(val) => setFilterValue('year', val)}
                                 gridClass="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 gap-1.5"
-                                disabled={!yearEnabled}
-                                hint="Chọn Thể loại, Quốc gia hoặc Hoạt hình trước để lọc theo năm."
                                 defaultOpen={false}
                             />
 
