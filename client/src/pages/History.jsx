@@ -20,6 +20,7 @@ const timeAgo = (dateString) => {
     const now = new Date();
     let seconds = Math.floor((now - date) / 1000);
     if (seconds > 21000 && seconds < 29000) seconds -= 25200; // Fix múi giờ
+    seconds = Math.max(0, seconds);
 
     if (seconds < 60) return 'Vừa xong';
     const minutes = Math.floor(seconds / 60);
@@ -28,6 +29,8 @@ const timeAgo = (dateString) => {
     if (hours < 24) return `${hours} giờ trước`;
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days} ngày trước`;
+    if (days < 30) return `${Math.floor(days / 7)} tuần trước`;
+    if (days < 365) return `${Math.floor(days / 30)} tháng trước`;
     return `${Math.floor(days / 365)} năm trước`;
 };
 
@@ -95,9 +98,13 @@ const HistoryItem = ({ item, onDelete, onResume }) => {
             {/* Lớp phủ đúng vùng poster (aspect 2/3 như poster MovieCard),
                 pointer-events-none để không chặn hover/click của card. */}
             <div className="absolute inset-x-0 top-0 aspect-[2/3] pointer-events-none">
-                {/* Badge Tập Đang Xem */}
-                <div className="absolute top-2 right-2 bg-red-600/90 text-white text-[9px] font-bold px-2 py-1 rounded shadow-md flex items-center gap-1 w-fit z-10">
-                    <FaEye /> Bạn đang xem tập: {item.episode_name || '...'}
+                {/* Badge Tập Đang Xem (gọn trên mobile để không đè badge HD góc trái) */}
+                <div className="absolute top-2 right-2 max-w-[calc(100%-3rem)] bg-red-600/90 text-white text-[9px] font-bold px-2 py-1 rounded shadow-md flex items-center gap-1 z-10 overflow-hidden">
+                    <FaEye className="shrink-0" />
+                    <span className="truncate">
+                        <span className="hidden sm:inline">Đang xem: </span>
+                        {item.episode_name || '...'}
+                    </span>
                 </div>
 
                 {/* Nút Xóa Từng Phim */}

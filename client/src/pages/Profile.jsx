@@ -1189,7 +1189,7 @@ const Profile = () => {
             {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
             
             {/* Ảnh bìa Banner (Cover Header) */}
-            <div className="relative min-h-[420px] md:min-h-[440px] flex flex-col justify-end group overflow-hidden mt-[-64px] md:mt-[-80px] pt-24 pb-6 bg-slate-950">
+            <div className="relative min-h-[420px] md:min-h-[450px] flex flex-col justify-end group overflow-hidden pt-28 md:pt-32 pb-6 bg-slate-950">
                 {user.banner_url ? (
                     <img 
                         src={user.banner_url} 
@@ -1202,10 +1202,10 @@ const Profile = () => {
                 {/* Lớp phủ chuyển màu mượt mà xuống nền web */}
                 <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)]/60 to-transparent" />
                 
-                {/* Nút đổi ảnh bìa nhanh góc trên-phải */}
+                {/* Nút đổi ảnh bìa nhanh (hạ dưới thanh navbar cố định để không bị che) */}
                 <button
                     onClick={() => openEditTab('banner')}
-                    className="absolute top-20 md:top-28 right-4 md:right-12 z-20 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white font-bold text-xs py-2 px-3.5 rounded-full border border-white/20 transition flex items-center gap-2 shadow-lg"
+                    className="absolute top-20 sm:top-24 right-4 md:right-12 z-20 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white font-bold text-xs py-2 px-3.5 rounded-full border border-white/20 transition flex items-center gap-2 shadow-lg cursor-pointer"
                     title="Đổi ảnh bìa"
                 >
                     <FaCamera className="text-xs" /> <span className="hidden sm:inline">Đổi ảnh bìa</span>
@@ -1360,7 +1360,7 @@ const Profile = () => {
                                     aria-label={`Gỡ ${movie.name} khỏi danh sách`}
                                     title="Gỡ khỏi danh sách này"
                                     onClick={(e) => { e.stopPropagation(); e.preventDefault(); handleRemove(movie); }}
-                                    className="absolute top-2 right-2 z-[10000] w-8 h-8 flex items-center justify-center rounded-full bg-red-600 text-white shadow-lg shadow-black/50 ring-1 ring-white/30 hover:bg-red-500 hover:scale-110 active:scale-95 transition cursor-pointer"
+                                    className="absolute top-9 right-2 z-20 w-7 h-7 flex items-center justify-center rounded-full bg-red-600 text-white shadow-lg shadow-black/50 ring-1 ring-white/30 hover:bg-red-500 hover:scale-110 active:scale-95 transition cursor-pointer"
                                 >
                                     <FaTimes size={14} />
                                 </button>
