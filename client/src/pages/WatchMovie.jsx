@@ -422,7 +422,7 @@ const startBootController = () => {
         delete window.bcHidePlayerLoad;
     };
 };
-import { getMovieDetail, getMoviesBySlug, getMoviePeoples, IMG_URL, slugifyText } from '../services/movieService';
+import { getMovieDetail, getMoviesBySlug, IMG_URL, slugifyText } from '../services/movieService';
 import { setWatchHistory, checkFavoriteStatus, toggleFavorite } from '../services/authService';
 import { getMovieRatingStats } from '../services/reviewService';
 import { saveWatchProgress, getSavedProgress } from '../components/movies/ContinueWatchingRow';
@@ -864,7 +864,13 @@ const WatchMovie = () => {
                     setWatchedEpisodes(saved);
 
                     // Phu: chay nen, khong chan trinh phat
-                    getMoviePeoples(slug).then(res => setCasts(res || []));
+                    if (Array.isArray(data.movie.actor)) {
+                        setCasts(
+                            data.movie.actor
+                                .filter((a) => a && !String(a).toLowerCase().includes('đang cập nhật'))
+                                .map((name) => (typeof name === 'string' ? { name } : name))
+                        );
+                    }
                     getMovieRatingStats(data.movie.slug).then(setForumRating).catch(() => {});
                     checkFavoriteStatus(data.movie.slug).then(setIsFavorite).catch(() => { });
                 }
@@ -1556,7 +1562,7 @@ const WatchMovie = () => {
 
                                                 {movie.time && (
                                                     <span className="flex items-center gap-1 text-gray-300 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
-                                                        <FaClock className="text-[var(--accent)]" /> {movie.time}
+                                                        <FaClock className="text-[var(--accent)]" /> {/^\d+$/.test(String(movie.time || '').trim()) ? `${String(movie.time).trim()} phút` : movie.time}
                                                     </span>
                                                 )}
                                                 {movie.country?.[0]?.name && (

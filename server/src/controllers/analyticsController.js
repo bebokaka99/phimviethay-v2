@@ -10,10 +10,18 @@ exports.submitLog = async (req, res) => {
             return res.status(400).json({ message: 'Thiếu thông tin' });
         }
 
+        const cleanMovieSlug = String(movie_slug).trim().slice(0, 150);
+        const cleanEpSlug = String(episode_slug).trim().slice(0, 100);
+        const cleanAction = String(action_type).trim().slice(0, 32);
+        const numTimestamp = Number(timestamp);
+        if (!cleanMovieSlug || !cleanEpSlug || !/^[a-zA-Z0-9_-]{1,32}$/.test(cleanAction) || !Number.isFinite(numTimestamp) || numTimestamp < 0 || numTimestamp > 86400) {
+            return res.status(400).json({ message: 'Dữ liệu hành vi không hợp lệ' });
+        }
+
         const [spamCheck] = await db.query(`
             SELECT COUNT(*) as count FROM behavior_logs 
             WHERE ip_address = ? AND movie_slug = ? AND episode_slug = ? AND created_at > NOW() - INTERVAL 1 DAY
-        `, [ip_address, movie_slug, episode_slug]);
+        `, [ip_address, cleanMovieSlug, cleanEpSlug]);
 
         if (spamCheck[0].count >= 50) {
             return res.status(200).json({ message: 'Logged' }); 
@@ -22,7 +30,7 @@ exports.submitLog = async (req, res) => {
         await db.query(`
             INSERT INTO behavior_logs (movie_slug, episode_slug, ip_address, action_type, timestamp_recorded)
             VALUES (?, ?, ?, ?, ?)
-        `, [movie_slug, episode_slug, ip_address, action_type, timestamp]);
+        `, [cleanMovieSlug, cleanEpSlug, ip_address, cleanAction, numTimestamp]);
 
         res.status(200).json({ message: 'Log received' });
     } catch (error) {

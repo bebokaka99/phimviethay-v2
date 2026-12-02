@@ -5,6 +5,7 @@ import { FaSpinner } from "react-icons/fa";
 // Layouts (Load thường vì là khung sườn)
 import MainLayout from "./components/layout/MainLayout";
 import AdminLayout from "./components/admin/AdminLayout";
+import AppErrorBoundary, { RouteErrorElement } from "./components/common/AppErrorBoundary";
 
 // --- LAZY LOADING PAGES (Tách bundle để load nhanh hơn) ---
 const Home = lazy(() => import("./pages/Home"));
@@ -47,11 +48,13 @@ const LoadingFallback = () => (
   </div>
 );
 
-// 2. Wrapper để áp dụng Suspense cho Lazy Component
+// 2. Wrapper để áp dụng Suspense + ErrorBoundary cho Lazy Component
 const Load = (Component) => (
-  <Suspense fallback={<LoadingFallback />}>
-    <Component />
-  </Suspense>
+  <AppErrorBoundary>
+    <Suspense fallback={<LoadingFallback />}>
+      <Component />
+    </Suspense>
+  </AppErrorBoundary>
 );
 
 // 3. Bảo vệ Route (Chặn truy cập trái phép)
@@ -116,14 +119,16 @@ export const router = createBrowserRouter([
         path: "/lich-su", 
         element: <ProtectedRoute>{Load(History)}</ProtectedRoute> 
       },
+      { path: "*", element: Load(NotFound) },
     ],
-    errorElement: Load(NotFound),
+    errorElement: <RouteErrorElement />,
   },
   
   // Admin Routes (Được bảo vệ nghiêm ngặt)
   {
     path: "/admin",
     element: <ProtectedRoute requireAdmin={true}><AdminLayout /></ProtectedRoute>,
+    errorElement: <RouteErrorElement />,
     children: [
       { index: true, element: Load(Dashboard) },
       { path: "users", element: Load(Users) },
@@ -137,6 +142,6 @@ export const router = createBrowserRouter([
   },
 
   // Standalone Pages
-  { path: "/login", element: Load(Login) },
-  { path: "/register", element: Load(Register) },
+  { path: "/login", element: Load(Login), errorElement: <RouteErrorElement /> },
+  { path: "/register", element: Load(Register), errorElement: <RouteErrorElement /> },
 ]);

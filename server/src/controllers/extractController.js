@@ -224,7 +224,26 @@ function parsePreloadSegments(html, embedOrigin) {
     return segs;
 }
 
+// Kiểm tra URL an toàn (http/https, không dùng IP nội bộ/localhost)
+function isSafeUpstreamUrl(u) {
+    try {
+        const parsed = new URL(u);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+        const h = parsed.hostname.toLowerCase();
+        if (!h || h === 'localhost' || h.endsWith('.local') || h === '127.0.0.1' || h === '::1' || h === '0.0.0.0') {
+            return false;
+        }
+        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h)) {
+            return false;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 async function parseSegmentsFromPlaylist(m3u8Url, refererOrigin) {
+    if (!isSafeUpstreamUrl(m3u8Url)) return [];
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1800);
     try {
@@ -233,6 +252,7 @@ async function parseSegmentsFromPlaylist(m3u8Url, refererOrigin) {
             signal: controller.signal,
         });
         if (!r.ok) return [];
+        if (r.url && !isSafeUpstreamUrl(r.url)) return [];
         const text = await r.text();
         if (!text || text.includes('#EXT-X-STREAM-INF')) return [];
         const baseUrl = new URL(m3u8Url);
@@ -270,7 +290,7 @@ async function extractM3u8(req, res) {
         return res.status(400).json({ error: 'URL embed không hợp lệ' });
     }
 
-    if (!isAllowedEmbedHost(embedUrl.hostname)) {
+    if ((embedUrl.protocol !== 'http:' && embedUrl.protocol !== 'https:') || !isAllowedEmbedHost(embedUrl.hostname)) {
         return res.status(400).json({ error: 'URL embed không thuộc vsmov' });
     }
 
@@ -305,6 +325,14 @@ async function extractM3u8(req, res) {
                 redirect: 'follow',
             });
             if (response.ok) {
+                if (response.url) {
+                    try {
+                        const finalHost = new URL(response.url).hostname;
+                        if (!isAllowedEmbedHost(finalHost)) break;
+                    } catch {
+                        break;
+                    }
+                }
                 html = await response.text();
                 break;
             }

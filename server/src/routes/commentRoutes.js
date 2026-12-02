@@ -5,13 +5,16 @@ const verifyToken = require('../middlewares/authMiddleware');
 const jwt = require('jsonwebtoken');
 
 // Middleware kiểm tra token nhưng không bắt buộc (cho API get comments)
-const verifyTokenOptional = (req, res, next) => {
+const verifyTokenOptional = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    if (token) {
+    if (token && process.env.JWT_SECRET) {
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
-            req.user = decoded;
+            const liveUser = await verifyToken.resolveAuthUser(decoded.id);
+            if (liveUser && !verifyToken.isBanned(liveUser)) {
+                req.user = { ...decoded, id: liveUser.id, role: liveUser.role };
+            }
         } catch (e) {}
     }
     next();

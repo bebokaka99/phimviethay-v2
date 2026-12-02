@@ -186,19 +186,45 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
         ['server-panel', 'episode-panel'].forEach(name => {
             const container = art.layers[name]?.querySelector(name === 'server-panel' ? '#server-content' : '#episode-content');
             if (!container) return;
+            container.replaceChildren();
+
+            const closeDrawer = () => {
+                const p = art.layers[name];
+                p.querySelector('.art-panel-drawer').style.right = '-100%';
+                setTimeout(() => { p.style.display = 'none'; }, 300);
+            };
+
             if (name === 'server-panel') {
-                container.innerHTML = servers.map((s, idx) => `<div class="p-3 mb-1 cursor-pointer rounded-lg border transition-all ${idx === currentServerIndex ? 'bg-red-600 border-red-600 text-white' : 'bg-white/5 border-transparent text-gray-300 hover:bg-white/10'}" data-index="${idx}">${s.server_name || `Server ${idx + 1}`}</div>`).join('');
+                servers.forEach((s, idx) => {
+                    const item = document.createElement('div');
+                    item.className = `p-3 mb-1 cursor-pointer rounded-lg border transition-all ${idx === currentServerIndex ? 'bg-red-600 border-red-600 text-white' : 'bg-white/5 border-transparent text-gray-300 hover:bg-white/10'}`;
+                    item.dataset.index = String(idx);
+                    item.textContent = s.server_name || `Server ${idx + 1}`;
+                    item.onclick = (e) => {
+                        e.stopPropagation();
+                        closeDrawer();
+                        switchTimeRef.current = art.currentTime;
+                        onServerChange(parseInt(item.dataset.index, 10));
+                    };
+                    container.appendChild(item);
+                });
             } else {
-                container.innerHTML = `<div class="grid grid-cols-4 gap-1.5">${episodes.map(ep => `<div class="p-2 rounded font-bold text-[10px] text-center cursor-pointer border transition-all ${ep.slug === currentEp?.slug ? 'bg-red-600 border-red-600 text-white shadow-md' : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'}" data-slug="${ep.slug}">${ep.name}</div>`).join('')}</div>`;
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-4 gap-1.5';
+                episodes.forEach(ep => {
+                    const item = document.createElement('div');
+                    item.className = `p-2 rounded font-bold text-[10px] text-center cursor-pointer border transition-all ${ep.slug === currentEp?.slug ? 'bg-red-600 border-red-600 text-white shadow-md' : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'}`;
+                    item.dataset.slug = ep.slug || '';
+                    item.textContent = ep.name || '';
+                    item.onclick = (e) => {
+                        e.stopPropagation();
+                        closeDrawer();
+                        onEpChange(episodesRef.current.find(epItem => epItem.slug === item.dataset.slug));
+                    };
+                    grid.appendChild(item);
+                });
+                container.appendChild(grid);
             }
-            Array.from(container.querySelectorAll('[data-index], [data-slug]')).forEach(item => {
-                item.onclick = (e) => {
-                    e.stopPropagation(); 
-                    const p = art.layers[name]; p.querySelector('.art-panel-drawer').style.right = '-100%'; setTimeout(() => p.style.display = 'none', 300);
-                    if (name === 'server-panel') { switchTimeRef.current = art.currentTime; onServerChange(parseInt(item.getAttribute('data-index'))); } 
-                    else { onEpChange(episodesRef.current.find(e => e.slug === item.getAttribute('data-slug'))); }
-                };
-            });
         });
     }, [episodes, currentServerIndex, currentEp]);
 

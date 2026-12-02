@@ -4,13 +4,16 @@ const jwt = require('jsonwebtoken');
 const reviewController = require('../controllers/reviewController');
 const verifyToken = require('../middlewares/authMiddleware');
 
-const optionalAuth = (req, res, next) => {
+const optionalAuth = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
     if (token && process.env.JWT_SECRET) {
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
-            req.user = decoded;
+            const liveUser = await verifyToken.resolveAuthUser(decoded.id);
+            if (liveUser && !verifyToken.isBanned(liveUser)) {
+                req.user = { ...decoded, id: liveUser.id, role: liveUser.role };
+            }
         } catch { /* Bỏ qua token nếu không hợp lệ */ }
     }
     next();

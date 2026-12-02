@@ -565,7 +565,7 @@ const Forum = () => {
                     </aside>
 
                     {/* === CỘT GIỮA: BẢNG TIN CHÍNH (FACEBOOK FEED) === */}
-                    <main ref={mainFeedRef} className="lg:col-span-6 min-w-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-5 pb-10 lg:pr-1">
+                    <section ref={mainFeedRef} aria-label="Bảng tin diễn đàn" className="lg:col-span-6 min-w-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-5 pb-10 lg:pr-1">
                         {/* Bộ lọc nhanh trên Mobile */}
                         <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
                             <button
@@ -870,7 +870,7 @@ const Forum = () => {
                                 ))}
                             </div>
                         )}
-                    </main>
+                    </section>
 
                     {/* === CỘT PHẢI: TOP BXH EXP + PHIM BÀN LUẬN + PHIM ĐỀ XUẤT === */}
                     <aside className="lg:col-span-3 min-w-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain custom-scrollbar space-y-4 pb-8 lg:pr-1">

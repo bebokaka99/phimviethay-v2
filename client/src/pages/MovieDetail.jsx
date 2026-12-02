@@ -393,7 +393,7 @@ const MovieDetail = () => {
                                 </span>
                             </Link>
                             <div className="flex items-center gap-1.5 bg-white/5 px-3 py-1.5 rounded-full border border-white/10">
-                                <FaClock className="text-[var(--accent)]" /> <span>{movie.time}</span>
+                                <FaClock className="text-[var(--accent)]" /> <span>{/^\d+$/.test(String(movie.time || '').trim()) ? `${String(movie.time).trim()} phút` : movie.time}</span>
                             </div>
                             <div className="flex items-center gap-1.5 bg-white/5 px-3 py-1.5 rounded-full border border-white/10">
                                 <FaGlobe className="text-blue-500" /> <span>{movie.country?.[0]?.name}</span>
