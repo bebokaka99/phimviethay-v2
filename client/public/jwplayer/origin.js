@@ -2532,21 +2532,44 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
 
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let evaluated = false;
+    let wasAborted = false;
+    let slowTimer = !useRelay
+      ? setTimeout(function () {
+          if (!wasAborted && !evaluated && !bcHybridState.active) {
+            bcHybridState.active = true;
+            evaluated = true;
+          }
+        }, 4000)
+      : null;
+
+    const onAbort = function () {
+      wasAborted = true;
+      if (slowTimer) {
+        clearTimeout(slowTimer);
+        slowTimer = null;
+      }
+    };
 
     const onProgressCheck = function () {
-      if (useRelay || evaluated || bcHybridState.active) return;
+      if (useRelay || wasAborted || evaluated || bcHybridState.active) return;
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-      if (elapsed > 4500) {
+      if (elapsed > 4000) {
         bcHybridState.active = true;
         evaluated = true;
       }
     };
 
     const onLoadEnd = function () {
+      if (slowTimer) {
+        clearTimeout(slowTimer);
+        slowTimer = null;
+      }
+      xhr.removeEventListener('abort', onAbort);
       xhr.removeEventListener('progress', onProgressCheck);
       xhr.removeEventListener('loadend', onLoadEnd);
 
       if (useRelay) {
+        if (wasAborted) return; // Tua phim / hls.js hủy prefetch bình thường -> KHÔNG tắt relay
         const ct = (xhr.getResponseHeader && xhr.getResponseHeader('content-type')) || '';
         if (
           xhr.status === 404 ||
@@ -2560,13 +2583,17 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
         return;
       }
 
-      if (evaluated || bcHybridState.active) return;
+      if (wasAborted || evaluated || bcHybridState.active) return;
+      if (xhr.status === 0 || xhr.status >= 500) {
+        bcHybridState.active = true;
+        return;
+      }
       if (xhr.status !== 200 && xhr.status !== 206) return;
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       const bytes =
         (xhr.response && xhr.response.byteLength) ||
         Number((xhr.getResponseHeader && xhr.getResponseHeader('content-length')) || 0);
-      if (bytes >= 350000 && elapsed >= 1500) {
+      if (bytes >= 250000 && elapsed >= 1200) {
         const mbps = (bytes * 8) / (elapsed / 1000) / 1e6;
         if (mbps < 18) {
           bcHybridState.active = true;
@@ -2574,6 +2601,7 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
       }
     };
 
+    xhr.addEventListener('abort', onAbort);
     xhr.addEventListener('progress', onProgressCheck);
     xhr.addEventListener('loadend', onLoadEnd);
   };
