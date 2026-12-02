@@ -27,6 +27,9 @@ router.delete('/:id/movies/:slug', verifyToken, playlistController.removeMovieFr
 // Kiểm tra trạng thái phim trong tất cả playlist của user (phục vụ checklist modal)
 router.get('/check/:slug', verifyToken, playlistController.checkMovieInPlaylists);
 
+// Lấy danh sách phim của 1 playlist công khai (phải đặt trước /public/:userId)
+router.get('/public/playlist/:id/movies', playlistController.getPublicPlaylistMovies);
+
 // Lấy danh sách playlist công khai của user khác (không bắt buộc auth)
 router.get('/public/:userId', playlistController.getPublicUserPlaylists);
 

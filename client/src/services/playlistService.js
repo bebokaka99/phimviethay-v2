@@ -94,3 +94,8 @@ export const getPublicUserPlaylists = async (userId) => {
         return [];
     }
 };
+
+export const getPublicPlaylistMovies = async (playlistId) => {
+    const res = await axios.get(`/playlists/public/playlist/${playlistId}/movies`);
+    return res;
+};

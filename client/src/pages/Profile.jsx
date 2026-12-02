@@ -1272,7 +1272,15 @@ const Profile = () => {
                         </div>
                     </div>
 
-                    <div className="flex gap-3 mb-2">
+                    <div className="flex flex-wrap justify-center md:justify-end gap-2.5 mb-2">
+                        <button
+                            type="button"
+                            onClick={() => navigate(`/nguoi-dung/${encodeURIComponent(user.username)}`)}
+                            className="bg-white/5 hover:bg-white/15 backdrop-blur-md border border-white/15 text-gray-200 hover:text-white font-bold py-2.5 px-4 rounded-full shadow-lg transition flex items-center gap-2 text-sm cursor-pointer"
+                            title="Xem trang hồ sơ công khai của bạn"
+                        >
+                            <FaEye className="text-xs" /> Trang công khai
+                        </button>
                         <button 
                             onClick={() => openEditTab('info')} 
                             className="bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white font-bold py-2.5 px-6 rounded-full shadow-lg transition flex items-center gap-2"

@@ -47,6 +47,33 @@ class User {
         } catch (e) { return null; }
     }
 
+    // Tìm user theo username (phục vụ hồ sơ công khai /nguoi-dung/:username)
+    static async findByUsername(username) {
+        try {
+            const [rows] = await db.execute(
+                'SELECT id, username, fullname, avatar, banner_url, role, exp, current_frame, is_public, created_at, banned_until FROM users WHERE username = ? LIMIT 1',
+                [username]
+            );
+            return rows[0] || null;
+        } catch (e) {
+            if (e && e.code === 'ER_BAD_FIELD_ERROR') {
+                const [rows] = await db.execute(
+                    'SELECT id, username, fullname, avatar, role, created_at, banned_until FROM users WHERE username = ? LIMIT 1',
+                    [username]
+                );
+                const row = rows[0];
+                if (row) {
+                    row.banner_url = null;
+                    row.is_public = 1;
+                    row.exp = 0;
+                    row.current_frame = 'default';
+                }
+                return row || null;
+            }
+            return null;
+        }
+    }
+
     // Kiểm tra tồn tại khi Register thường
     static async checkExist(username, email) {
         try {
@@ -83,12 +110,12 @@ class User {
 
     static async findById(id) {
         try {
-            const [rows] = await db.execute('SELECT id, username, fullname, email, avatar, theme, role, banned_until, banner_url, is_public, exp, current_frame FROM users WHERE id = ?', [id]);
+            const [rows] = await db.execute('SELECT id, username, fullname, email, avatar, theme, role, banned_until, banner_url, is_public, exp, current_frame, created_at FROM users WHERE id = ?', [id]);
             return withParsedTheme(rows[0]);
         } catch (e) {
             // DB cũ chưa có các cột mới: đọc lại không có cột mới
             if (e && e.code === 'ER_BAD_FIELD_ERROR') {
-                const [rows] = await db.execute('SELECT id, username, fullname, email, avatar, role, banned_until FROM users WHERE id = ?', [id]);
+                const [rows] = await db.execute('SELECT id, username, fullname, email, avatar, role, banned_until, created_at FROM users WHERE id = ?', [id]);
                 const row = rows[0];
                 if (row) {
                     row.theme = null;

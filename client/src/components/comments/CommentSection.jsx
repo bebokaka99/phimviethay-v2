@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FaPaperPlane, FaTrashAlt, FaComments, FaThumbsUp, FaReply, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 
 import { getComments, addComment, deleteComment, toggleLikeComment } from '../../services/commentService';
@@ -149,19 +149,39 @@ const CommentSection = ({ movieSlug, episodeSlug, compact = false, onCountChange
         const isStaff = cmt.role === 'admin' || cmt.role === 'super_admin';
 
         const isSmall = isReply || compact;
+        const profileHref = cmt.username ? `/nguoi-dung/${encodeURIComponent(cmt.username)}` : null;
         return (
             <div className={`flex gap-3 group ${isReply ? 'mt-3' : compact ? 'mt-3.5' : 'mt-6'}`}>
                 {/* Avatar */}
-                <div className={`flex-shrink-0 ${isSmall ? 'w-7 h-7' : 'w-10 h-10'} relative`}>
-                    <UserAvatar user={cmt} className="w-full h-full" fontSize={isSmall ? "text-xs" : "text-sm"} />
-                </div>
+                {profileHref ? (
+                    <Link
+                        to={profileHref}
+                        className={`flex-shrink-0 ${isSmall ? 'w-7 h-7' : 'w-10 h-10'} relative hover:opacity-90 transition`}
+                        title={`Xem hồ sơ của ${cmt.fullname || cmt.username}`}
+                    >
+                        <UserAvatar user={cmt} className="w-full h-full" fontSize={isSmall ? "text-xs" : "text-sm"} />
+                    </Link>
+                ) : (
+                    <div className={`flex-shrink-0 ${isSmall ? 'w-7 h-7' : 'w-10 h-10'} relative`}>
+                        <UserAvatar user={cmt} className="w-full h-full" fontSize={isSmall ? "text-xs" : "text-sm"} />
+                    </div>
+                )}
 
                 <div className="flex-1">
                     {/* Header: Tên user + Cấp/Role + Thời gian */}
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className={`font-bold text-white ${isSmall ? 'text-xs' : 'text-sm'} cursor-pointer hover:underline`}>
-                            {cmt.fullname || cmt.username}
-                        </span>
+                        {profileHref ? (
+                            <Link
+                                to={profileHref}
+                                className={`font-bold text-white ${isSmall ? 'text-xs' : 'text-sm'} hover:text-[var(--accent)] hover:underline transition`}
+                            >
+                                {cmt.fullname || cmt.username}
+                            </Link>
+                        ) : (
+                            <span className={`font-bold text-white ${isSmall ? 'text-xs' : 'text-sm'}`}>
+                                {cmt.fullname || cmt.username}
+                            </span>
+                        )}
                         {isStaff ? (
                             <span className="bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded font-bold tracking-wider border border-red-500/50 shadow-sm">
                                 {cmt.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'}

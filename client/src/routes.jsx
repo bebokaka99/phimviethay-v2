@@ -20,6 +20,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const Profile = lazy(() => import("./pages/Profile"));
+const PublicProfile = lazy(() => import("./pages/PublicProfile"));
 const Favorites = lazy(() => import("./pages/Favorites"));
 const History = lazy(() => import("./pages/History"));
 
@@ -98,6 +99,9 @@ export const router = createBrowserRouter([
 
       // Trang tĩnh
       { path: "/gioi-thieu", element: Load(About) },
+
+      // Hồ sơ công khai thành viên
+      { path: "/nguoi-dung/:username", element: Load(PublicProfile) },
 
       // User Protected Routes
       { 

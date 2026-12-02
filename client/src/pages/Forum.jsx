@@ -686,12 +686,21 @@ const Forum = () => {
                                             {/* HEADER BÀI VIẾT KIỂU FACEBOOK */}
                                             <div className="flex items-start justify-between gap-3 mb-3">
                                                 <div className="flex items-start gap-3 min-w-0">
-                                                    <UserAvatar user={rev} className="w-10 h-10 mt-0.5" />
+                                                    <Link
+                                                        to={`/nguoi-dung/${encodeURIComponent(rev.username)}`}
+                                                        className="shrink-0 mt-0.5 hover:opacity-90 transition"
+                                                        title={`Xem hồ sơ của ${rev.fullname || rev.username}`}
+                                                    >
+                                                        <UserAvatar user={rev} className="w-10 h-10" />
+                                                    </Link>
                                                     <div className="min-w-0">
                                                         <div className="text-sm leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                                                            <span className="font-bold text-white">
+                                                            <Link
+                                                                to={`/nguoi-dung/${encodeURIComponent(rev.username)}`}
+                                                                className="font-bold text-white hover:text-[var(--accent)] hover:underline transition"
+                                                            >
                                                                 {rev.fullname || rev.username}
-                                                            </span>
+                                                            </Link>
                                                             {rev.feeling && (
                                                                 <span className="text-gray-300 text-xs font-normal">
                                                                     đang cảm thấy <strong className="text-amber-300 font-semibold">{rev.feeling}</strong>
@@ -882,16 +891,20 @@ const Forum = () => {
                                         const lvl = calculateLevel(u.exp || 0);
                                         const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
                                         return (
-                                            <div key={u.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-black/30 border border-white/5">
+                                            <Link
+                                                key={u.id}
+                                                to={`/nguoi-dung/${encodeURIComponent(u.username)}`}
+                                                className="flex items-center gap-2.5 p-2 rounded-xl bg-black/30 hover:bg-white/5 border border-white/5 hover:border-amber-500/30 transition group"
+                                            >
                                                 <span className="w-5 text-center text-xs font-black flex-shrink-0">{medal}</span>
                                                 <UserAvatar user={u} className="w-9 h-9" fontSize="text-xs" />
                                                 <div className="min-w-0 flex-1">
-                                                    <div className="text-xs font-bold text-white truncate">{u.fullname || u.username}</div>
+                                                    <div className="text-xs font-bold text-white group-hover:text-amber-300 transition truncate">{u.fullname || u.username}</div>
                                                     <div className="text-[10px] text-amber-400/90 font-semibold">
                                                         Cấp {lvl.level} • {u.exp || 0} EXP
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </Link>
                                         );
                                     })}
                                 </div>

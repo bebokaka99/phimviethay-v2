@@ -60,6 +60,11 @@ export const getCurrentUser = () => {
     return null;
 };
 
+export const getPublicProfile = async (identifier) => {
+    const res = await axios.get(`/user/profile/${encodeURIComponent(identifier)}`);
+    return res;
+};
+
 // --- USER & FAVORITES API (GIỮ NGUYÊN CODE CŨ CỦA BẠN) ---
 
 export const getFavorites = async () => {

@@ -88,7 +88,7 @@ exports.getPublicProfile = async (req, res) => {
         if (/^\d+$/.test(identifier)) {
             user = await User.findById(Number(identifier));
         } else {
-            user = await User.findByCredentials(identifier);
+            user = await User.findByUsername(identifier);
         }
 
         if (!user) {
@@ -100,10 +100,20 @@ exports.getPublicProfile = async (req, res) => {
                 id: user.id,
                 username: user.username,
                 avatar: user.avatar,
+                current_frame: user.current_frame ?? 'default',
                 is_public: 0,
                 message: 'Hồ sơ này đang ở chế độ riêng tư'
             });
         }
+
+        const [[reviewRow]] = await db.execute(
+            'SELECT COUNT(*) AS cnt FROM reviews WHERE user_id = ?',
+            [user.id]
+        );
+        const [[playlistRow]] = await db.execute(
+            'SELECT COUNT(*) AS cnt FROM playlists WHERE user_id = ? AND is_public = 1',
+            [user.id]
+        );
 
         res.json({
             id: user.id,
@@ -115,7 +125,11 @@ exports.getPublicProfile = async (req, res) => {
             exp: user.exp ?? 0,
             current_frame: user.current_frame ?? 'default',
             is_public: 1,
-            created_at: user.created_at
+            created_at: user.created_at ?? null,
+            stats: {
+                reviewCount: Number(reviewRow?.cnt || 0),
+                publicPlaylistCount: Number(playlistRow?.cnt || 0),
+            }
         });
     } catch (error) {
         console.error('GetPublicProfile Error:', error);

@@ -4,9 +4,12 @@ const db = require('../config/database');
 
 exports.getReviews = async (req, res) => {
     try {
-        const { sort, movie_slug, mine, page, limit } = req.query;
+        const { sort, movie_slug, mine, user_id, page, limit } = req.query;
         const currentUserId = req.user?.id || 0;
-        const filterUserId = (mine === 'true' || mine === '1') && currentUserId ? currentUserId : null;
+        const parsedUserId = Number.parseInt(user_id, 10);
+        const filterUserId = (mine === 'true' || mine === '1') && currentUserId
+            ? currentUserId
+            : (Number.isInteger(parsedUserId) && parsedUserId > 0 ? parsedUserId : null);
 
         const data = await Review.getAll({
             sort,

@@ -1,5 +1,6 @@
 const Playlist = require('../models/Playlist');
 const Favorite = require('../models/Favorite');
+const User = require('../models/User');
 
 // 1. Lấy tất cả playlist của người dùng hiện tại
 exports.getPlaylists = async (req, res) => {
@@ -183,10 +184,45 @@ exports.checkMovieInPlaylists = async (req, res) => {
 exports.getPublicUserPlaylists = async (req, res) => {
     try {
         const { userId } = req.params;
+        const targetUser = await User.findById(Number(userId));
+        if (!targetUser || !targetUser.is_public) {
+            return res.json([]);
+        }
         const playlists = await Playlist.getPublicPlaylists(userId);
         res.json(playlists);
     } catch (error) {
         console.error('getPublicUserPlaylists Error:', error);
         res.status(500).json({ message: 'Lỗi lấy danh sách công khai' });
+    }
+};
+
+// 10. Lấy danh sách phim bên trong 1 playlist công khai (không bắt buộc đăng nhập)
+exports.getPublicPlaylistMovies = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const playlist = await Playlist.getById(id);
+        if (!playlist || !playlist.is_public) {
+            return res.status(404).json({ message: 'Playlist không tồn tại hoặc đang ở chế độ riêng tư' });
+        }
+
+        const owner = await User.findById(playlist.user_id);
+        if (!owner || !owner.is_public) {
+            return res.status(403).json({ message: 'Hồ sơ người dùng đang ở chế độ riêng tư' });
+        }
+
+        const movies = await Playlist.getMovies(id);
+        res.json({
+            playlist: {
+                id: playlist.id,
+                title: playlist.title,
+                description: playlist.description,
+                icon: playlist.icon,
+                created_at: playlist.created_at,
+            },
+            movies,
+        });
+    } catch (error) {
+        console.error('getPublicPlaylistMovies Error:', error);
+        res.status(500).json({ message: 'Lỗi lấy danh sách phim trong playlist công khai' });
     }
 };
