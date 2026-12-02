@@ -282,17 +282,26 @@ const applyStreamPreloadHints = ({ m3u8, segmentCdnHosts, preloadSegments }) => 
             document.head.appendChild(pre);
         });
 
-        const urlsToPreload = [];
-        if (m3u8) urlsToPreload.push(m3u8);
+        const useRelayPreload = typeof window !== 'undefined' && window.location.protocol === 'https:';
+        const preloadEntries = [];
+        if (m3u8) preloadEntries.push({ href: m3u8, crossOrigin: 'anonymous' });
         (Array.isArray(preloadSegments) ? preloadSegments : []).slice(0, 2).forEach((u) => {
-            if (u && !urlsToPreload.includes(u)) urlsToPreload.push(u);
+            if (!u) return;
+            if (useRelayPreload && /^https:\/\/[^/]*\.(?:streamvsmov|vsmov)\.com\//i.test(u) && !/\.(?:m3u8|vtt)(?:\?|$)/i.test(u)) {
+                const relayHref = `/cdn-stream?url=${encodeURIComponent(u)}`;
+                if (!preloadEntries.some((item) => item.href === relayHref)) {
+                    preloadEntries.push({ href: relayHref, crossOrigin: '' });
+                }
+            } else if (!preloadEntries.some((item) => item.href === u)) {
+                preloadEntries.push({ href: u, crossOrigin: 'anonymous' });
+            }
         });
-        urlsToPreload.forEach((href) => {
+        preloadEntries.forEach(({ href, crossOrigin }) => {
             const link = document.createElement('link');
             link.rel = 'preload';
             link.as = 'fetch';
             link.href = href;
-            link.crossOrigin = 'anonymous';
+            if (crossOrigin) link.crossOrigin = crossOrigin;
             link.setAttribute('data-wp-preload', '1');
             document.head.appendChild(link);
         });

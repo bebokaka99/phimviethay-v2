@@ -2504,21 +2504,14 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
       document.documentElement.classList.add('bc-embed');
     } catch (e) {}
   }
-  // Hybrid Smart Relay: ưu tiên tải trực tiếp segment để tiết kiệm quota Cloudflare Function;
-  // nếu phát hiện segment lạnh (CF MISS từ B2 < 18 Mbps hoặc kéo lâu > 4.5s), tự bật relay qua
-  // /cdn-stream (không kèm Origin -> hưởng sẵn CF HIT ~50 Mbps trên edge) cho các đoạn tiếp theo.
+  // Relay qua /cdn-stream ngay từ segment đầu trên HTTPS (bỏ qua Vary: origin của p25
+  // để hưởng sẵn CF HIT chung trên edge). Nếu /cdn-stream báo lỗi HTTP (404/429/5xx) sẽ tự fail-open về trực tiếp.
+  const bcIsHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
   const bcHybridState = {
-    disabled: typeof window === 'undefined' || window.location.protocol !== 'https:',
-    active: false,
+    disabled: !bcIsHttps,
+    active: bcIsHttps,
     slowStreak: 0,
   };
-  const bcResetHybridForNewEpisode = () => {
-    bcHybridState.active = false;
-    bcHybridState.slowStreak = 0;
-  };
-  try {
-    playerInstance.on('playlistItem', bcResetHybridForNewEpisode);
-  } catch (e) {}
 
   const bcHybridXhrSetup = function (xhr, url) {
     if (bcHybridState.disabled || !url || typeof url !== 'string') return;
