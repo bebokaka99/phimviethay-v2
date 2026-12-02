@@ -23,36 +23,40 @@ if (googleMissing.length === 0) {
 
       // 1. Tìm xem user có google_id này chưa
       let user = await User.findByGoogleId(profile.id);
-
       if (user) {
-        // Đã có -> Cho qua
         return done(null, user);
       }
 
-      // 2. Nếu chưa có google_id, tìm xem có email trùng không
-      // (Trường hợp user đã đăng ký bằng email này trước đó rồi)
-      if (profile.emails && profile.emails.length > 0) {
-          user = await User.findByEmail(profile.emails[0].value);
+      const email = profile.emails?.[0]?.value;
+      const googleAvatar = profile.photos?.[0]?.value || null;
+      const displayName = profile.displayName || (email ? email.split('@')[0] : 'Thành viên');
+
+      // 2. Nếu chưa có google_id, tìm xem có email trùng không (gắn google_id vào user cũ)
+      if (email) {
+        user = await User.findByEmail(email);
       }
 
       if (user) {
-        // Tìm thấy email -> Cập nhật google_id vào user cũ để lần sau đăng nhập nhanh
-        await User.update(user.id, { 
-            google_id: profile.id,
-            // Có thể update thêm avatar nếu muốn: avatar: profile.photos[0]?.value 
-        });
-        // Lấy lại thông tin mới nhất
+        const updates = { google_id: profile.id };
+        if (!user.avatar && googleAvatar) {
+          updates.avatar = googleAvatar;
+        }
+        await User.update(user.id, updates);
         user = await User.findById(user.id);
         return done(null, user);
       }
 
-      // 3. Chưa có gì cả -> Tạo user mới hoàn toàn
+      if (!email) {
+        return done(new Error('Tài khoản Google không cung cấp địa chỉ email.'), false);
+      }
+
+      // 3. Chưa có gì cả -> Tạo user mới hoàn toàn (username sạch không dấu)
       const newUserId = await User.createSocialUser({
-        username: profile.displayName, 
-        email: profile.emails[0].value,
+        username: displayName,
+        email,
         googleId: profile.id,
-        fullname: profile.displayName,
-        avatar: profile.photos[0]?.value
+        fullname: displayName,
+        avatar: googleAvatar
       });
 
       const newUser = await User.findById(newUserId);

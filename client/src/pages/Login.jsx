@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { FaUser, FaLock, FaExclamationTriangle } from 'react-icons/fa';
 import { login, getCurrentUser, getMe } from '../services/authService';
-import AuthLayout, { FloatingField } from '../components/auth/AuthLayout';
+import AuthLayout, { FloatingField, GoogleAuthButton } from '../components/auth/AuthLayout';
 
 const REMEMBER_LOGIN_KEY = 'pvh_remember_login';
 
@@ -56,6 +56,7 @@ const Login = () => {
         const token = searchParams.get('token');
         const refreshToken = searchParams.get('refreshToken');
         const googleError = searchParams.get('error');
+        const banUntil = searchParams.get('until');
         const expired = searchParams.get('expired');
         const registered = searchParams.get('registered');
 
@@ -70,18 +71,29 @@ const Login = () => {
         }
 
         if (googleError) {
-            setError('Đăng nhập Google thất bại hoặc bị hủy. Vui lòng thử lại.');
+            const errMsg = googleError === 'banned'
+                ? `Tài khoản của bạn đang bị khóa${banUntil ? ` đến: ${banUntil}` : '.'}`
+                : 'Đăng nhập Google thất bại hoặc bị hủy. Vui lòng thử lại.';
+            setError(errMsg);
+            setToast({ type: 'error', message: errMsg });
             window.history.replaceState({}, '', '/login');
         }
 
         const handleSuccess = async () => {
-            if (token) {
-                localStorage.setItem('token', token);
-                if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
+            if (!token) return;
+            localStorage.setItem('token', token);
+            if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
 
-                await getMe();
-                window.location.href = '/';
+            const me = await getMe();
+            if (!me) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('refreshToken');
+                setError('Không thể xác thực phiên đăng nhập Google. Vui lòng thử lại.');
+                window.history.replaceState({}, '', '/login');
+                return;
             }
+            window.dispatchEvent(new Event('phimviethay:auth-changed'));
+            window.location.href = '/';
         };
         handleSuccess();
     }, [searchParams, navigate, prefilledUsername]);
@@ -179,6 +191,8 @@ const Login = () => {
                         <span className="relative z-10">{loading ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
                     </button>
                 </form>
+
+                <GoogleAuthButton label="Đăng nhập bằng Google" />
 
                 <div className="mt-6 pt-5 border-t border-white/10 text-gray-400 text-xs sm:text-sm text-center">
                     Chưa có tài khoản?{' '}

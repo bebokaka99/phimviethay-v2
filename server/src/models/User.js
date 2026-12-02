@@ -222,13 +222,36 @@ class User {
         } catch (e) { return null; }
     }
 
+    // Tạo username URL-safe & duy nhất cho tài khoản Google (tránh dấu cách/tiếng Việt/trùng tên)
+    static async generateUniqueUsername(preferredName, email) {
+        const rawBase = preferredName || (email ? String(email).split('@')[0] : 'user');
+        let base = String(rawBase)
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[đĐ]/g, 'd')
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 20);
+        if (base.length < 3) base = `user_${base || 'pvh'}`;
+
+        let candidate = base;
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const [rows] = await db.execute('SELECT id FROM users WHERE username = ? LIMIT 1', [candidate]);
+            if (rows.length === 0) return candidate;
+            const suffix = Math.random().toString(36).slice(2, 6);
+            candidate = `${base.slice(0, 18)}_${suffix}`;
+        }
+        return `${base.slice(0, 14)}_${Date.now().toString(36)}`;
+    }
+
     // 3. Tạo User mới từ Google (Không cần password)
     static async createSocialUser({ username, email, googleId, avatar, fullname }) {
         try {
-            // auth_type = 'google', password để NULL
+            const safeUsername = await User.generateUniqueUsername(username || fullname, email);
             const [result] = await db.execute(
                 'INSERT INTO users (username, email, google_id, avatar, fullname, auth_type, password) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [username, email, googleId, avatar, fullname, 'google', null]
+                [safeUsername, email, googleId, avatar || null, fullname || safeUsername, 'google', null]
             );
             return result.insertId;
         } catch (e) {

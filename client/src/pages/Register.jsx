@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { FaUser, FaEnvelope, FaLock, FaIdCard, FaCheckCircle, FaCheck } from 'react-icons/fa';
 import { register, getCurrentUser } from '../services/authService';
-import AuthLayout, { FloatingField } from '../components/auth/AuthLayout';
+import AuthLayout, { FloatingField, GoogleAuthButton } from '../components/auth/AuthLayout';
 
 function checkPasswordRules(password = '') {
     return {
@@ -224,6 +224,8 @@ const Register = () => {
                         <span className="relative z-10">{loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}</span>
                     </button>
                 </form>
+
+                <GoogleAuthButton label="Đăng ký nhanh bằng Google" />
 
                 <div className="mt-6 pt-5 border-t border-white/10 text-gray-400 text-xs sm:text-sm text-center">
                     Đã có tài khoản?{' '}

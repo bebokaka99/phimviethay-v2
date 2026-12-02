@@ -37,28 +37,38 @@ router.get('/google/callback',
         session: false 
     }),
     (req, res) => {
+        const clientURL = process.env.CLIENT_URL || 'http://localhost:5173';
         try {
             const user = req.user;
+            if (!user) {
+                return res.redirect(`${clientURL}/login?error=google_failed`);
+            }
+
+            if (user.banned_until && new Date(user.banned_until) > new Date()) {
+                const until = encodeURIComponent(new Date(user.banned_until).toLocaleString('vi-VN'));
+                return res.redirect(`${clientURL}/login?error=banned&until=${until}`);
+            }
+
             const secret = process.env.JWT_SECRET || process.env.ACCESS_TOKEN_SECRET;
+            const refreshSecret = process.env.REFRESH_TOKEN_SECRET || secret;
 
             const accessToken = jwt.sign(
                 { id: user.id, role: user.role },
                 secret,
-                { expiresIn: '3d' }
+                { expiresIn: '30d' }
             );
 
             const refreshToken = jwt.sign(
                 { id: user.id },
-                process.env.REFRESH_TOKEN_SECRET,
+                refreshSecret,
                 { expiresIn: '30d' }
             );
 
-            const clientURL = process.env.CLIENT_URL || 'http://localhost:5173';
             res.redirect(`${clientURL}/login?token=${accessToken}&refreshToken=${refreshToken}`);
 
         } catch (error) {
             console.error("Auth Callback Error:", error);
-            res.redirect(`${process.env.CLIENT_URL || 'http://localhost:5173'}/login?error=server_error`);
+            res.redirect(`${clientURL}/login?error=server_error`);
         }
     }
 );

@@ -4,6 +4,7 @@ import {
     FaHome, FaCheckCircle, FaExclamationCircle, FaTimes,
     FaEye, FaEyeSlash, FaBookmark, FaHistory, FaUsers
 } from 'react-icons/fa';
+import { FcGoogle } from 'react-icons/fc';
 import Logo from '../common/Logo';
 
 const SHORT_HIGHLIGHTS = [
@@ -138,6 +139,33 @@ export const FloatingField = ({
                     {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
                 </button>
             )}
+        </div>
+    );
+};
+
+export const GoogleAuthButton = ({ label = 'Tiếp tục với Google' }) => {
+    const handleGoogleAuth = () => {
+        const rawBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+        const apiBase = rawBase.endsWith('/api') ? rawBase : `${rawBase}/api`;
+        window.location.assign(`${apiBase}/auth/google`);
+    };
+
+    return (
+        <div className="mt-5">
+            <div className="relative flex items-center gap-3 mb-4">
+                <div className="h-px bg-white/10 flex-1" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Hoặc</span>
+                <div className="h-px bg-white/10 flex-1" />
+            </div>
+
+            <button
+                type="button"
+                onClick={handleGoogleAuth}
+                className="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-100 active:scale-[0.98] text-gray-900 font-bold text-sm transition flex items-center justify-center gap-3 shadow-lg cursor-pointer"
+            >
+                <FcGoogle size={20} className="shrink-0" />
+                <span>{label}</span>
+            </button>
         </div>
     );
 };
