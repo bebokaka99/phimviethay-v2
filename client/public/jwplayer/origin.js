@@ -2574,7 +2574,6 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
         if (
           xhr.status === 404 ||
           xhr.status >= 429 ||
-          xhr.status === 0 ||
           ct.toLowerCase().includes('text/html')
         ) {
           bcHybridState.disabled = true;
