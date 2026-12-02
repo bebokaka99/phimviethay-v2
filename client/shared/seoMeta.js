@@ -20,7 +20,7 @@ function stripHtml(html = '') {
   return String(html).replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 1800) {
+async function fetchJsonWithTimeout(url, timeoutMs = 3000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -104,13 +104,16 @@ export function injectMovieMeta(html, request, movie, mode = 'detail') {
   const candidateImg = [movie.posterUrl, movie.thumbUrl].find(
     (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim())
   );
-  const image = candidateImg ? candidateImg.trim() : fallbackImage;
+  // Proxy ảnh qua cùng origin (/og-poster) để bot Facebook đọc có Content-Length ổn định, tránh bị hotlink/block từ nguồn ngoài
+  const image = candidateImg
+    ? `${origin}/og-poster?slug=${encodeURIComponent(movie.slug)}&src=${encodeURIComponent(candidateImg.trim())}`
+    : fallbackImage;
 
   // Xóa meta mặc định trong index.html để tránh trùng thẻ og:*/twitter:*/description
   const cleanedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, '')
-    .replace(/<meta\s+property=["']og:(?:title|description|image|image:width|image:height|image:alt|url|type)["'][^>]*>\s*/gi, '')
+    .replace(/<meta\s+property=["']og:(?:title|description|image|image:secure_url|image:type|image:width|image:height|image:alt|url|type)["'][^>]*>\s*/gi, '')
     .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>\s*/gi, '')
     .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, '');
 
@@ -128,11 +131,12 @@ export function injectMovieMeta(html, request, movie, mode = 'detail') {
     <title>${escapeHtml(title)}</title>
     <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
     <meta name="description" content="${escapeHtml(description)}" />
-    <meta property="og:type" content="video.movie" />
+    <meta property="og:type" content="website" />
     <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
     <meta property="og:title" content="${escapeHtml(title)}" />
     <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:image" content="${escapeHtml(image)}" />
+    <meta property="og:image:secure_url" content="${escapeHtml(image)}" />
     <meta property="og:image:alt" content="${escapeHtml(movie.name)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
