@@ -1,40 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    FaArrowLeft, FaCheckCircle, FaExclamationCircle, FaTimes,
-    FaEye, FaEyeSlash, FaBookmark, FaHistory, FaTrophy, FaUsers
+    FaHome, FaCheckCircle, FaExclamationCircle, FaTimes,
+    FaEye, FaEyeSlash, FaBookmark, FaHistory, FaUsers
 } from 'react-icons/fa';
 import Logo from '../common/Logo';
 
-const MEMBER_PERKS = [
-    {
-        icon: FaBookmark,
-        title: 'Tủ phim & Playlist công khai',
-        desc: 'Lưu phim yêu thích, tạo bộ sưu tập theo chủ đề và chia sẻ lên hồ sơ cá nhân.',
-        color: 'text-amber-400',
-        bg: 'bg-amber-500/10 border-amber-500/20',
-    },
-    {
-        icon: FaHistory,
-        title: 'Nhớ tập & Tiếp tục xem',
-        desc: 'Tự động lưu mốc tập đang xem dở để quay lại xem tiếp chỉ với một chạm.',
-        color: 'text-sky-400',
-        bg: 'bg-sky-500/10 border-sky-500/20',
-    },
-    {
-        icon: FaTrophy,
-        title: 'Diễn đàn Mọt Phim & Khung Avatar',
-        desc: 'Viết đánh giá, tích lũy EXP tăng cấp và mở khóa khung đại diện nổi bật.',
-        color: 'text-emerald-400',
-        bg: 'bg-emerald-500/10 border-emerald-500/20',
-    },
-    {
-        icon: FaUsers,
-        title: 'Rạp Phim Watch Party',
-        desc: 'Tạo phòng xem chung đồng bộ thời gian thực và trò chuyện cùng bạn bè.',
-        color: 'text-rose-400',
-        bg: 'bg-rose-500/10 border-rose-500/20',
-    },
+const SHORT_HIGHLIGHTS = [
+    { icon: FaBookmark, text: 'Lưu tủ phim & tạo playlist riêng', color: 'text-amber-400' },
+    { icon: FaHistory, text: 'Nhớ tập đang xem dở giữa các lần truy cập', color: 'text-sky-400' },
+    { icon: FaUsers, text: 'Bình luận diễn đàn & xem chung cùng bạn bè', color: 'text-rose-400' },
 ];
 
 export const AuthToast = ({ type, message, onClose }) => {
@@ -78,47 +53,91 @@ export const AuthToast = ({ type, message, onClose }) => {
     );
 };
 
-export const PasswordInput = ({
+// Ô nhập liệu nhãn nổi (Floating Label): khi bấm vào hoặc đã có chữ, nhãn tự trượt lên trên gọn gàng
+export const FloatingField = ({
+    id,
+    name,
+    label,
+    type = 'text',
     value,
     onChange,
-    placeholder = 'Mật khẩu',
-    autoComplete = 'current-password',
+    icon: IconComponent,
+    autoComplete,
     required = true,
     minLength,
-    icon: IconComponent,
-    name,
-    id,
+    invalid = false,
 }) => {
-    const [visible, setVisible] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const isPassword = type === 'password';
+    const isFloated = focused || Boolean(value && String(value).length > 0);
+    const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
 
     return (
-        <div className="relative group">
+        <div
+            className={`relative rounded-xl border transition-all duration-200 bg-white/[0.04] hover:bg-white/[0.06] ${
+                invalid
+                    ? 'border-red-500/75 ring-2 ring-red-500/20'
+                    : focused
+                        ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/25 bg-white/[0.06]'
+                        : 'border-white/15'
+            }`}
+        >
             {IconComponent && (
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
+                <div
+                    className={`absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none transition-colors ${
+                        invalid
+                            ? 'text-red-400'
+                            : focused
+                                ? 'text-[var(--accent)]'
+                                : 'text-gray-400'
+                    }`}
+                >
                     <IconComponent size={14} />
                 </div>
             )}
+
+            <label
+                htmlFor={id}
+                className={`pointer-events-none absolute left-11 transition-all duration-200 select-none ${
+                    isFloated
+                        ? `top-2 text-[11px] font-semibold leading-none ${
+                            invalid ? 'text-red-400' : focused ? 'text-[var(--accent)]' : 'text-gray-400'
+                        }`
+                        : 'top-1/2 -translate-y-1/2 text-sm text-gray-400'
+                }`}
+            >
+                {label}
+            </label>
+
             <input
                 id={id}
                 name={name}
-                type={visible ? 'text' : 'password'}
-                placeholder={placeholder}
+                type={inputType}
+                placeholder=" "
                 required={required}
                 minLength={minLength}
                 autoComplete={autoComplete}
                 value={value}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 onChange={onChange}
-                className={`w-full ${IconComponent ? 'pl-11' : 'pl-4'} pr-12 py-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500`}
+                className={`w-full h-14 bg-transparent text-white text-sm outline-none pt-5 pb-1.5 ${
+                    IconComponent ? 'pl-11' : 'pl-4'
+                } ${isPassword ? 'pr-12' : 'pr-4'}`}
             />
-            <button
-                type="button"
-                onClick={() => setVisible((v) => !v)}
-                aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                title={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute inset-y-0 right-0 pr-3.5 pl-2 flex items-center text-gray-400 hover:text-white transition cursor-pointer"
-            >
-                {visible ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
-            </button>
+
+            {isPassword && (
+                <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="absolute inset-y-0 right-0 pr-3.5 pl-2 flex items-center text-gray-400 hover:text-white transition cursor-pointer"
+                >
+                    {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
+                </button>
+            )}
         </div>
     );
 };
@@ -136,137 +155,98 @@ const AuthLayout = ({
     const isLogin = mode === 'login';
 
     return (
-        <div className="min-h-screen bg-[#07090f] text-white relative overflow-hidden font-sans flex items-center justify-center px-4 py-6 sm:px-6 lg:px-10">
-            {/* Nền điện ảnh tự thân (không phụ thuộc ảnh ngoài, đồng bộ --accent) */}
-            <div
-                className="pointer-events-none fixed inset-0"
-                style={{
-                    background:
-                        'radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent, #e50914) 24%, transparent), transparent 48%), radial-gradient(circle at 85% 80%, rgba(245, 158, 11, 0.12), transparent 45%), linear-gradient(160deg, #0b0e17 0%, #05060a 55%, #12080c 100%)',
-                }}
-            />
-            <div
-                className="pointer-events-none fixed inset-0 opacity-[0.06]"
-                style={{
-                    backgroundImage: 'radial-gradient(rgba(255,255,255,0.6) 1px, transparent 1px)',
-                    backgroundSize: '28px 28px',
-                }}
-            />
-
+        <div className="min-h-screen bg-transparent text-white relative font-sans flex flex-col px-4 py-5 sm:px-8 lg:px-12">
             {overlays}
             {toast && <AuthToast type={toast.type} message={toast.message} onClose={onCloseToast} />}
 
-            <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-                {/* CỘT TRÁI (PC/Laptop): Brand & Quyền lợi thành viên */}
-                <div className="hidden lg:flex lg:col-span-6 flex-col justify-between space-y-8 pr-4">
-                    <div>
-                        <div className="flex items-center justify-between mb-8">
-                            <Link to="/" className="inline-flex items-center" title="Về trang chủ PhimVietHay">
-                                <Logo />
-                            </Link>
-                            <Link
-                                to="/"
-                                className="inline-flex items-center gap-2 text-xs font-bold text-gray-400 hover:text-white px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 transition"
-                            >
-                                <FaArrowLeft size={10} /> Trang chủ
-                            </Link>
+            {/* Thanh trên cùng: Logo chuẩn bên trái, nút Trang chủ bên góc phải */}
+            <header className="w-full max-w-7xl mx-auto flex items-center justify-between gap-4 py-1">
+                <Link to="/" className="inline-flex items-center" title="PhimVietHay">
+                    <Logo />
+                </Link>
+                <Link
+                    to="/"
+                    className="inline-flex items-center gap-2 text-xs font-bold text-gray-200 hover:text-white px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 backdrop-blur-md transition"
+                >
+                    <FaHome size={12} />
+                    <span>Trang chủ</span>
+                </Link>
+            </header>
+
+            {/* Khung nội dung 2 cột trải rộng cân đối */}
+            <main className="flex-1 w-full max-w-7xl mx-auto flex items-center py-6 lg:py-10">
+                <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 xl:gap-20 items-center">
+                    {/* CỘT TRÁI (PC/Laptop): Ngắn gọn, tự nhiên */}
+                    <div className="hidden lg:flex lg:col-span-6 flex-col justify-center space-y-6 pr-2">
+                        <div>
+                            <h1 className="text-3xl xl:text-4xl font-black tracking-tight text-white leading-snug">
+                                Xem phim cùng{' '}
+                                <span className="text-[var(--accent)]">PhimVietHay</span>
+                            </h1>
+                            <p className="text-sm xl:text-base text-gray-300 mt-3 leading-relaxed max-w-md">
+                                Xem phim HD Vietsub miễn phí, lưu danh sách yêu thích và chia sẻ cảm nghĩ cùng cộng đồng.
+                            </p>
                         </div>
 
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] text-[11px] font-black uppercase tracking-widest mb-4">
-                            Rạp Phim HD Vietsub Miễn Phí
-                        </div>
-
-                        <h1 className="text-3xl xl:text-4xl font-black tracking-tight leading-tight text-white mb-3">
-                            Trải nghiệm điện ảnh{' '}
-                            <span className="text-[var(--accent)]">liền mạch &amp; cá nhân hóa</span>
-                        </h1>
-                        <p className="text-sm text-gray-400 leading-relaxed max-w-md">
-                            Tham gia cộng đồng PhimVietHay để lưu trọn bộ phim yêu thích, theo dõi lịch sử xem và cùng bàn luận phim mỗi ngày.
-                        </p>
+                        <ul className="space-y-3.5 max-w-md pt-2">
+                            {SHORT_HIGHLIGHTS.map((item) => (
+                                <li key={item.text} className="flex items-center gap-3 text-sm text-gray-300">
+                                    <span className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center shrink-0">
+                                        <item.icon className={`text-sm ${item.color}`} />
+                                    </span>
+                                    <span>{item.text}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        {MEMBER_PERKS.map((perk) => (
-                            <div
-                                key={perk.title}
-                                className="p-4 rounded-2xl bg-black/45 border border-white/10 backdrop-blur-md hover:border-white/20 transition"
-                            >
-                                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center mb-3 ${perk.bg}`}>
-                                    <perk.icon className={`text-sm ${perk.color}`} />
+                    {/* CỘT PHẢI: Khung form kính đồng bộ giao diện toàn trang */}
+                    <div className="lg:col-span-6 w-full max-w-md mx-auto lg:ml-auto lg:mr-0">
+                        <div className="bg-white/[0.04] backdrop-blur-xl rounded-3xl border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.45)] p-6 sm:p-8 animate-fade-in-up">
+                            {/* Tab chuyển nhanh Đăng nhập / Đăng ký */}
+                            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/25 border border-white/10 mb-6">
+                                <Link
+                                    to="/login"
+                                    className={`py-2.5 rounded-xl text-xs font-bold text-center transition ${
+                                        isLogin
+                                            ? 'bg-[var(--accent)] text-white shadow-lg'
+                                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                                    }`}
+                                >
+                                    Đăng nhập
+                                </Link>
+                                <Link
+                                    to="/register"
+                                    className={`py-2.5 rounded-xl text-xs font-bold text-center transition ${
+                                        !isLogin
+                                            ? 'bg-[var(--accent)] text-white shadow-lg'
+                                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                                    }`}
+                                >
+                                    Đăng ký
+                                </Link>
+                            </div>
+
+                            <div className="mb-6 text-center">
+                                <h2 className="text-2xl font-black text-white tracking-tight">{title}</h2>
+                                {subtitle && <p className="text-xs sm:text-sm text-gray-300/80 mt-1.5">{subtitle}</p>}
+                            </div>
+
+                            {error && (
+                                <div
+                                    role="alert"
+                                    className="mb-5 p-3.5 rounded-xl bg-red-600/15 border border-red-500/35 text-red-200 text-xs sm:text-sm flex items-start gap-2.5 animate-shake"
+                                >
+                                    <FaExclamationCircle className="text-red-400 shrink-0 mt-0.5" size={15} />
+                                    <span className="leading-snug">{error}</span>
                                 </div>
-                                <h3 className="text-xs font-bold text-white mb-1">{perk.title}</h3>
-                                <p className="text-[11px] text-gray-400 leading-relaxed">{perk.desc}</p>
-                            </div>
-                        ))}
-                    </div>
+                            )}
 
-                    <p className="text-xs text-gray-500">
-                        Miễn phí hoàn toàn • Hỗ trợ xem tốt trên máy tính &amp; điện thoại
-                    </p>
-                </div>
-
-                {/* CỘT PHẢI: Card Form Đăng Nhập / Đăng Ký */}
-                <div className="lg:col-span-6 w-full max-w-md mx-auto">
-                    <div className="bg-black/65 backdrop-blur-xl rounded-3xl border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.75)] p-6 sm:p-8 animate-fade-in-up">
-                        {/* Header trên mobile & nút quay lại */}
-                        <div className="flex items-center justify-between mb-6 lg:hidden">
-                            <Link
-                                to="/"
-                                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 hover:text-white transition"
-                                aria-label="Quay về trang chủ"
-                                title="Quay về trang chủ"
-                            >
-                                <FaArrowLeft size={13} />
-                            </Link>
-                            <Link to="/" title="PhimVietHay">
-                                <Logo />
-                            </Link>
-                            <div className="w-9" aria-hidden="true" />
+                            {children}
                         </div>
-
-                        {/* Tab chuyển nhanh Đăng nhập / Đăng ký */}
-                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white/[0.04] border border-white/10 mb-6">
-                            <Link
-                                to="/login"
-                                className={`py-2.5 rounded-xl text-xs font-bold text-center transition ${
-                                    isLogin
-                                        ? 'bg-[var(--accent)] text-white shadow-lg'
-                                        : 'text-gray-400 hover:text-white hover:bg-white/5'
-                                }`}
-                            >
-                                Đăng nhập
-                            </Link>
-                            <Link
-                                to="/register"
-                                className={`py-2.5 rounded-xl text-xs font-bold text-center transition ${
-                                    !isLogin
-                                        ? 'bg-[var(--accent)] text-white shadow-lg'
-                                        : 'text-gray-400 hover:text-white hover:bg-white/5'
-                                }`}
-                            >
-                                Đăng ký
-                            </Link>
-                        </div>
-
-                        <div className="mb-6 text-center lg:text-left">
-                            <h2 className="text-2xl font-black text-white tracking-tight">{title}</h2>
-                            {subtitle && <p className="text-xs sm:text-sm text-gray-400 mt-1">{subtitle}</p>}
-                        </div>
-
-                        {error && (
-                            <div
-                                role="alert"
-                                className="mb-5 p-3.5 rounded-xl bg-red-600/15 border border-red-500/35 text-red-300 text-xs sm:text-sm flex items-start gap-2.5 animate-shake"
-                            >
-                                <FaExclamationCircle className="text-red-400 shrink-0 mt-0.5" size={15} />
-                                <span className="leading-snug">{error}</span>
-                            </div>
-                        )}
-
-                        {children}
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     );
 };

@@ -3,16 +3,29 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { FaUser, FaLock, FaExclamationTriangle } from 'react-icons/fa';
 import { login, getCurrentUser, getMe } from '../services/authService';
-import AuthLayout, { PasswordInput } from '../components/auth/AuthLayout';
+import AuthLayout, { FloatingField } from '../components/auth/AuthLayout';
+
+const REMEMBER_LOGIN_KEY = 'pvh_remember_login';
+
+const getSavedIdentifier = () => {
+    try {
+        const raw = localStorage.getItem(REMEMBER_LOGIN_KEY);
+        if (!raw) return '';
+        const parsed = JSON.parse(raw);
+        return typeof parsed?.identifier === 'string' ? parsed.identifier : '';
+    } catch {
+        return '';
+    }
+};
 
 const SessionExpiredAlert = ({ onClose }) => (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm animate-fade-in px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-fade-in px-4">
         <div className="bg-[#141722] border border-red-500/30 p-6 rounded-2xl shadow-[0_0_50px_rgba(220,38,38,0.35)] max-w-sm w-full text-center">
             <div className="w-16 h-16 bg-red-600/20 rounded-full flex items-center justify-center mx-auto mb-4 text-red-500">
                 <FaExclamationTriangle size={30} />
             </div>
             <h3 className="text-xl font-bold text-white mb-2">Phiên đăng nhập hết hạn</h3>
-            <p className="text-gray-400 text-sm mb-6">Vui lòng đăng nhập lại để tiếp tục trải nghiệm.</p>
+            <p className="text-gray-400 text-sm mb-6">Vui lòng đăng nhập lại để tiếp tục.</p>
             <button
                 type="button"
                 onClick={onClose}
@@ -27,8 +40,9 @@ const SessionExpiredAlert = ({ onClose }) => (
 const Login = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const prefilledUsername = searchParams.get('username') || '';
+    const prefilledUsername = searchParams.get('username') || getSavedIdentifier();
     const [formData, setFormData] = useState({ email: prefilledUsername, password: '' });
+    const [rememberMe, setRememberMe] = useState(true);
     const [error, setError] = useState('');
     const [toast, setToast] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -83,7 +97,14 @@ const Login = () => {
 
         setLoading(true);
         try {
-            await login({ email: cleanEmail, password: formData.password });
+            await login({ email: cleanEmail, password: formData.password, rememberMe });
+            try {
+                if (rememberMe) {
+                    localStorage.setItem(REMEMBER_LOGIN_KEY, JSON.stringify({ identifier: cleanEmail }));
+                } else {
+                    localStorage.removeItem(REMEMBER_LOGIN_KEY);
+                }
+            } catch { /* bỏ qua nếu storage bị chặn */ }
             navigate('/');
         } catch (err) {
             const raw = typeof err === 'string' ? err : (err.response?.data?.message || err.message || '');
@@ -101,69 +122,66 @@ const Login = () => {
         <>
             <Helmet>
                 <title>Đăng nhập | PhimVietHay</title>
-                <meta name="description" content="Đăng nhập tài khoản PhimVietHay để lưu tủ phim, bình luận và xem chung cùng bạn bè." />
+                <meta name="description" content="Đăng nhập tài khoản PhimVietHay." />
                 <meta name="robots" content="noindex" />
             </Helmet>
 
             <AuthLayout
                 mode="login"
                 title="Chào mừng trở lại"
-                subtitle="Đăng nhập để đồng bộ tủ phim và lịch sử xem của bạn."
+                subtitle="Đăng nhập để tiếp tục"
                 error={error}
                 toast={toast}
                 onCloseToast={() => setToast(null)}
                 overlays={showExpiredModal && <SessionExpiredAlert onClose={() => setShowExpiredModal(false)} />}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label htmlFor="login-identifier" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                            Email hoặc Tên đăng nhập
-                        </label>
-                        <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
-                                <FaUser size={14} />
-                            </div>
-                            <input
-                                id="login-identifier"
-                                name="username"
-                                type="text"
-                                placeholder="VD: motphim99 hoặc email@domain.com"
-                                required
-                                autoComplete="username"
-                                className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            />
-                        </div>
-                    </div>
+                    <FloatingField
+                        id="login-identifier"
+                        name="username"
+                        type="text"
+                        label="Email hoặc Tên đăng nhập"
+                        icon={FaUser}
+                        autoComplete="username"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    />
 
-                    <div>
-                        <label htmlFor="login-password" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                            Mật khẩu
+                    <FloatingField
+                        id="login-password"
+                        name="password"
+                        type="password"
+                        label="Mật khẩu"
+                        icon={FaLock}
+                        autoComplete="current-password"
+                        value={formData.password}
+                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    />
+
+                    <div className="flex items-center justify-between pt-0.5 px-1">
+                        <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm text-gray-300 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={rememberMe}
+                                onChange={(e) => setRememberMe(e.target.checked)}
+                                className="w-4 h-4 rounded border-white/20 bg-white/10 accent-[var(--accent)] cursor-pointer"
+                            />
+                            <span>Ghi nhớ mật khẩu &amp; đăng nhập</span>
                         </label>
-                        <PasswordInput
-                            id="login-password"
-                            name="password"
-                            icon={FaLock}
-                            placeholder="Nhập mật khẩu của bạn"
-                            autoComplete="current-password"
-                            value={formData.password}
-                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        />
                     </div>
 
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white font-bold text-base hover:brightness-110 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-black/40 relative overflow-hidden group cursor-pointer mt-2"
+                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white font-bold text-base hover:brightness-110 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-black/35 relative overflow-hidden group cursor-pointer mt-1"
                     >
                         <span className="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-                        <span className="relative z-10">{loading ? 'Đang đăng nhập...' : 'Đăng Nhập Ngay'}</span>
+                        <span className="relative z-10">{loading ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
                     </button>
                 </form>
 
                 <div className="mt-6 pt-5 border-t border-white/10 text-gray-400 text-xs sm:text-sm text-center">
-                    Bạn mới tham gia PhimVietHay?{' '}
+                    Chưa có tài khoản?{' '}
                     <Link
                         to="/register"
                         className="text-white hover:text-[var(--accent)] hover:underline font-bold ml-1 transition-colors"

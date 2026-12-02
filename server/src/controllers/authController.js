@@ -13,6 +13,17 @@ exports.register = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin!' });
         }
 
+        const cleanPass = String(password);
+        const hasLower = /[a-z]/.test(cleanPass);
+        const hasUpper = /[A-Z]/.test(cleanPass);
+        const hasNumber = /\d/.test(cleanPass);
+        const hasSpecial = /[^a-zA-Z0-9]/.test(cleanPass);
+        if (cleanPass.length < 6 || !hasLower || !hasUpper || !hasNumber || !hasSpecial) {
+            return res.status(400).json({
+                message: 'Mật khẩu phải từ 6 ký tự trở lên và gồm chữ thường, chữ hoa, số và ký tự đặc biệt!'
+            });
+        }
+
         const existingUser = await User.checkExist(username, email);
         if (existingUser) {
             return res.status(400).json({ message: 'Email hoặc Username đã tồn tại!' });
@@ -35,7 +46,7 @@ exports.register = async (req, res) => {
 // ĐĂNG NHẬP
 exports.login = async (req, res) => {
     try {
-        const { email, password } = req.body; 
+        const { email, password, rememberMe } = req.body; 
 
         // 1. Tìm user
         const user = await User.findByCredentials(email);
@@ -69,7 +80,7 @@ exports.login = async (req, res) => {
         const token = jwt.sign(
             { id: user.id, role: user.role }, 
             process.env.JWT_SECRET, 
-            { expiresIn: '7d' }
+            { expiresIn: rememberMe === false ? '1d' : '30d' }
         );
 
         // Trả về info (theme đã parse trong User.findByCredentials:

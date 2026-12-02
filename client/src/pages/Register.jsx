@@ -1,29 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { FaUser, FaEnvelope, FaLock, FaIdCard, FaCheckCircle } from 'react-icons/fa';
+import { FaUser, FaEnvelope, FaLock, FaIdCard, FaCheckCircle, FaCheck } from 'react-icons/fa';
 import { register, getCurrentUser } from '../services/authService';
-import AuthLayout, { PasswordInput } from '../components/auth/AuthLayout';
+import AuthLayout, { FloatingField } from '../components/auth/AuthLayout';
 
-function getPasswordStrength(password = '') {
-    if (!password) return { score: 0, label: '', color: 'bg-white/10', textColor: 'text-gray-400' };
-    let score = 0;
-    if (password.length >= 6) score += 1;
-    if (password.length >= 9) score += 1;
-    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
-    if (/\d/.test(password) || /[^a-zA-Z0-9]/.test(password)) score += 1;
-
-    if (password.length < 6 || score <= 1) {
-        return { score: 1, label: 'Yếu (tối thiểu 6 ký tự)', color: 'bg-red-500', textColor: 'text-red-400' };
-    }
-    if (score === 2) {
-        return { score: 2, label: 'Trung bình', color: 'bg-amber-500', textColor: 'text-amber-400' };
-    }
-    if (score === 3) {
-        return { score: 3, label: 'Khá tốt', color: 'bg-sky-500', textColor: 'text-sky-400' };
-    }
-    return { score: 4, label: 'Mạnh', color: 'bg-emerald-500', textColor: 'text-emerald-400' };
+function checkPasswordRules(password = '') {
+    return {
+        minLen: password.length >= 6,
+        hasLower: /[a-z]/.test(password),
+        hasUpper: /[A-Z]/.test(password),
+        hasNumber: /\d/.test(password),
+        hasSpecial: /[^a-zA-Z0-9]/.test(password),
+    };
 }
+
+const PASSWORD_RULE_LIST = [
+    { key: 'minLen', label: 'Từ 6 ký tự' },
+    { key: 'hasLower', label: 'Chữ thường' },
+    { key: 'hasUpper', label: 'Chữ hoa' },
+    { key: 'hasNumber', label: 'Chữ số' },
+    { key: 'hasSpecial', label: 'Ký tự đặc biệt' },
+];
 
 const Register = () => {
     const navigate = useNavigate();
@@ -43,7 +41,8 @@ const Register = () => {
     }, [navigate]);
 
     const usernameInvalid = Boolean(formData.username) && !/^[a-zA-Z0-9_]+$/.test(formData.username);
-    const strength = useMemo(() => getPasswordStrength(formData.password), [formData.password]);
+    const passRules = useMemo(() => checkPasswordRules(formData.password), [formData.password]);
+    const isPasswordValid = Object.values(passRules).every(Boolean);
     const hasConfirm = Boolean(formData.confirmPassword);
     const passwordMatches = hasConfirm && formData.password === formData.confirmPassword;
 
@@ -63,8 +62,8 @@ const Register = () => {
             return;
         }
 
-        if (formData.password.length < 6) {
-            const msg = 'Mật khẩu phải có ít nhất 6 ký tự.';
+        if (!isPasswordValid) {
+            const msg = 'Mật khẩu phải từ 6 ký tự và gồm đủ chữ thường, chữ hoa, số và ký tự đặc biệt.';
             setError(msg);
             setToast({ type: 'error', message: msg });
             return;
@@ -103,138 +102,109 @@ const Register = () => {
     return (
         <>
             <Helmet>
-                <title>Đăng ký thành viên | PhimVietHay</title>
-                <meta name="description" content="Tạo tài khoản PhimVietHay miễn phí để lưu phim, tạo playlist và tham gia diễn đàn." />
+                <title>Đăng ký | PhimVietHay</title>
+                <meta name="description" content="Tạo tài khoản PhimVietHay." />
                 <meta name="robots" content="noindex" />
             </Helmet>
 
             <AuthLayout
                 mode="register"
                 title="Tạo tài khoản mới"
-                subtitle="Miễn phí trọn đời • Mở khóa đầy đủ tính năng thành viên."
+                subtitle="Điền thông tin bên dưới để đăng ký"
                 error={error}
                 toast={toast}
                 onCloseToast={() => setToast(null)}
             >
                 <form onSubmit={handleSubmit} className="space-y-3.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label htmlFor="reg-fullname" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                                Tên hiển thị
-                            </label>
-                            <div className="relative group">
-                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
-                                    <FaIdCard size={14} />
-                                </div>
-                                <input
-                                    id="reg-fullname"
-                                    name="name"
-                                    type="text"
-                                    placeholder="VD: Nguyễn Văn A"
-                                    required
-                                    autoComplete="name"
-                                    className="w-full pl-11 pr-3 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500"
-                                    value={formData.fullname}
-                                    onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <label htmlFor="reg-username" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                                Tên đăng nhập
-                            </label>
-                            <div className="relative group">
-                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
-                                    <FaUser size={13} />
-                                </div>
-                                <input
-                                    id="reg-username"
-                                    name="username"
-                                    type="text"
-                                    placeholder="motphim_99"
-                                    required
-                                    autoComplete="username"
-                                    className={`w-full pl-11 pr-3 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border transition-all outline-none placeholder-gray-500 ${
-                                        usernameInvalid
-                                            ? 'border-red-500/70 focus:border-red-500 focus:ring-2 focus:ring-red-500/25'
-                                            : 'border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25'
-                                    }`}
-                                    value={formData.username}
-                                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                                />
-                            </div>
-                            {usernameInvalid ? (
-                                <p className="text-[11px] text-red-400 mt-1 ml-1">Chỉ dùng chữ không dấu, số và dấu _</p>
-                            ) : (
-                                <p className="text-[11px] text-gray-500 mt-1 ml-1">Viết liền không dấu (VD: an_nguyen)</p>
-                            )}
-                        </div>
+                    <div>
+                        <FloatingField
+                            id="reg-fullname"
+                            name="name"
+                            type="text"
+                            label="Tên hiển thị"
+                            icon={FaIdCard}
+                            autoComplete="name"
+                            value={formData.fullname}
+                            onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
+                        />
                     </div>
 
                     <div>
-                        <label htmlFor="reg-email" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                            Địa chỉ Email
-                        </label>
-                        <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
-                                <FaEnvelope size={14} />
-                            </div>
-                            <input
-                                id="reg-email"
-                                name="email"
-                                type="email"
-                                placeholder="email@domain.com"
-                                required
-                                autoComplete="email"
-                                className="w-full pl-11 pr-4 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            />
-                        </div>
+                        <FloatingField
+                            id="reg-username"
+                            name="username"
+                            type="text"
+                            label="Tên đăng nhập"
+                            icon={FaUser}
+                            autoComplete="username"
+                            invalid={usernameInvalid}
+                            value={formData.username}
+                            onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                        />
+                        {usernameInvalid && (
+                            <p className="text-[11px] text-red-400 mt-1 ml-1">
+                                Chỉ gồm chữ không dấu, số và dấu gạch dưới (_)
+                            </p>
+                        )}
                     </div>
 
                     <div>
-                        <label htmlFor="reg-password" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                            Mật khẩu
-                        </label>
-                        <PasswordInput
+                        <FloatingField
+                            id="reg-email"
+                            name="email"
+                            type="email"
+                            label="Địa chỉ Email"
+                            icon={FaEnvelope}
+                            autoComplete="email"
+                            value={formData.email}
+                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        />
+                    </div>
+
+                    <div>
+                        <FloatingField
                             id="reg-password"
                             name="new-password"
+                            type="password"
+                            label="Mật khẩu"
                             icon={FaLock}
-                            placeholder="Tối thiểu 6 ký tự"
                             minLength={6}
                             autoComplete="new-password"
+                            invalid={Boolean(formData.password) && !isPasswordValid}
                             value={formData.password}
                             onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                         />
                         {formData.password && (
-                            <div className="mt-2 px-1">
-                                <div className="grid grid-cols-4 gap-1.5 mb-1">
-                                    {[1, 2, 3, 4].map((level) => (
-                                        <div
-                                            key={level}
-                                            className={`h-1 rounded-full transition-colors ${
-                                                strength.score >= level ? strength.color : 'bg-white/10'
+                            <div className="mt-2 flex flex-wrap gap-1.5 px-0.5">
+                                {PASSWORD_RULE_LIST.map((rule) => {
+                                    const ok = passRules[rule.key];
+                                    return (
+                                        <span
+                                            key={rule.key}
+                                            className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border transition ${
+                                                ok
+                                                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                                                    : 'bg-white/5 border-white/10 text-gray-400'
                                             }`}
-                                        />
-                                    ))}
-                                </div>
-                                <p className={`text-[11px] font-semibold ${strength.textColor}`}>{strength.label}</p>
+                                        >
+                                            {ok && <FaCheck size={8} />}
+                                            {rule.label}
+                                        </span>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
 
                     <div>
-                        <label htmlFor="reg-confirm-password" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
-                            Nhập lại mật khẩu
-                        </label>
-                        <PasswordInput
+                        <FloatingField
                             id="reg-confirm-password"
                             name="confirm-password"
+                            type="password"
+                            label="Nhập lại mật khẩu"
                             icon={FaCheckCircle}
-                            placeholder="Nhập lại mật khẩu giống ở trên"
                             autoComplete="new-password"
+                            invalid={hasConfirm && !passwordMatches}
                             value={formData.confirmPassword}
                             onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                         />
@@ -248,10 +218,10 @@ const Register = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white font-bold text-base hover:brightness-110 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-black/40 relative overflow-hidden group cursor-pointer mt-2"
+                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white font-bold text-base hover:brightness-110 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-black/35 relative overflow-hidden group cursor-pointer mt-2"
                     >
                         <span className="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-                        <span className="relative z-10">{loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Ngay'}</span>
+                        <span className="relative z-10">{loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}</span>
                     </button>
                 </form>
 
