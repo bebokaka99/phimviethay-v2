@@ -10,6 +10,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { resolveCompanionConfig } from '../../config/companionPets';
 import { calculateLevel } from '../../utils/levelUtils';
 import { parseVttCues, getRecentSubtitleContext, inferEmotionFromCueText } from '../../utils/vttContext';
+import { usePreventScrollBleed } from '../../hooks/usePreventScrollBleed';
 
 const WatchCompanion = ({
     movie,
@@ -28,13 +29,14 @@ const WatchCompanion = ({
     const [hidden, setHidden] = useState(false);
     const [focusMode, setFocusMode] = useState(false);
     const [chatOpen, setChatOpen] = useState(false);
+    const [petSize, setPetSize] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 640 ? 96 : 114));
     const [isWatchingVideo, setIsWatchingVideo] = useState(false);
     const [petMood, setPetMood] = useState('idle_popcorn');
     const [bubbleText, setBubbleText] = useState('');
     const [quickReplies, setQuickReplies] = useState([
         'Tóm tắt đoạn vừa xem',
         'Phim này hay ở điểm nào?',
-        'Gợi ý phim khác cùng vibe',
+        'Gợi ý anime tình cảm chill',
     ]);
     const [messages, setMessages] = useState([]);
     const [inputText, setInputText] = useState('');
@@ -48,7 +50,16 @@ const WatchCompanion = ({
     const pauseTimerRef = useRef(null);
     const sleepyTimerRef = useRef(null);
     const bubbleTimerRef = useRef(null);
+    const chatBodyRef = useRef(null);
     const focusModeRef = useRef(focusMode);
+
+    usePreventScrollBleed(chatBodyRef, chatOpen);
+
+    useEffect(() => {
+        const onResize = () => setPetSize(window.innerWidth < 640 ? 96 : 114);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
 
     useEffect(() => {
         const syncAuth = () => setUser(getCurrentUser());
@@ -64,6 +75,12 @@ const WatchCompanion = ({
         focusModeRef.current = focusMode;
     }, [focusMode]);
 
+    useEffect(() => {
+        if (chatOpen && chatBodyRef.current) {
+            chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
+        }
+    }, [messages, loading, chatOpen]);
+
     const showTransientBubble = useCallback((text, durationMs = 7000) => {
         if (bubbleTimerRef.current) clearTimeout(bubbleTimerRef.current);
         setBubbleText(text);
@@ -72,7 +89,6 @@ const WatchCompanion = ({
         }
     }, []);
 
-    // Nạp phụ đề .vtt để đọc ngữ cảnh không spoil (Nguồn chính)
     useEffect(() => {
         cuesRef.current = [];
         if (!subtitleUrl || isEmbedSource) return undefined;
@@ -88,7 +104,6 @@ const WatchCompanion = ({
         return () => { cancelled = true; };
     }, [subtitleUrl, isEmbedSource]);
 
-    // Portal Pet vào container Fullscreen
     useEffect(() => {
         const updateFsHost = () => {
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -124,7 +139,7 @@ const WatchCompanion = ({
                 question,
                 isEmbed: isEmbedSource,
             });
-            const reply = res?.reply || `${petName} vẫn đang ngồi xem chung với bạn đây!`;
+            const reply = res?.reply || `${petName} vẫn đang ngồi xem chung với sen đây!`;
             setPetMood(res?.petMood || 'talking');
             if (Array.isArray(res?.quickReplies) && res.quickReplies.length > 0) {
                 setQuickReplies(res.quickReplies);
@@ -134,16 +149,16 @@ const WatchCompanion = ({
             } else {
                 showTransientBubble(reply, 9000);
             }
-        } catch {
+        } catch (err) {
             if (showInChat) {
-                setMessages((prev) => [...prev.slice(-12), { role: 'ai', text: `${petName} hơi mất tập trung xíu, bạn hỏi lại nha!` }]);
+                const msg = err?.response?.data?.message || `${petName} hơi mất tập trung xíu, sen hỏi lại nha!`;
+                setMessages((prev) => [...prev.slice(-12), { role: 'ai', text: msg }]);
             }
         } finally {
             setLoading(false);
         }
     }, [movie, currentEpisode?.name, isEmbedSource, showTransientBubble, user, companion.enabled, petName]);
 
-    // Nguồn C (iframe): tự quay lưng hướng màn hình xem phim sau 3s (không chạy khi mở chat)
     useEffect(() => {
         if (!user || !companion.enabled || !isEmbedSource || !movie?.slug) return undefined;
         setIsWatchingVideo(false);
@@ -153,7 +168,6 @@ const WatchCompanion = ({
         return () => clearTimeout(timer);
     }, [user, companion.enabled, isEmbedSource, movie?.slug, currentEpisode?.slug]);
 
-    // Đồng bộ Play / Pause / Ended / Time với Nguồn chính (#rp-player / JWPlayer)
     useEffect(() => {
         if (!user || !companion.enabled || isEmbedSource || !movie?.slug) return undefined;
 
@@ -169,7 +183,7 @@ const WatchCompanion = ({
         const onPlay = () => {
             if (!mounted) return;
             isPlayingRef.current = true;
-            setIsWatchingVideo(true); // Quay lưng xem phim cùng user!
+            setIsWatchingVideo(true);
             clearPauseTimers();
             setBubbleText('');
             setPetMood('idle_popcorn');
@@ -178,7 +192,7 @@ const WatchCompanion = ({
         const onPause = () => {
             if (!mounted) return;
             isPlayingRef.current = false;
-            setIsWatchingVideo(false); // Quay mặt về phía user!
+            setIsWatchingVideo(false);
             clearPauseTimers();
             setPetMood('curious_pause');
 
@@ -189,7 +203,7 @@ const WatchCompanion = ({
                     lastPauseReactAtRef.current = now;
                     callCompanionAi({ mode: 'pause_react', showInChat: false });
                 } else if (currentTimeRef.current > 5) {
-                    showTransientBubble(`Đang tạm dừng ha? Bấm ${petName} nếu cần tóm tắt hoặc đổi phim nha!`, 6000);
+                    showTransientBubble(`Đang tạm dừng ha? Bấm ${petName} nếu cần tóm tắt nhé!`, 6000);
                 }
             }, 2500);
 
@@ -260,15 +274,14 @@ const WatchCompanion = ({
         };
     }, [user, companion.enabled, isEmbedSource, movie?.slug, currentEpisode?.slug, callCompanionAi, showTransientBubble, petName]);
 
-    // Lời chào khi vào phim
     useEffect(() => {
         if (!movie?.name || !user || !companion.enabled) return;
         setMessages([
             {
                 role: 'ai',
                 text: isEmbedSource
-                    ? `${petName} đang xem "${movie.name}" (Nguồn dự phòng) cùng bạn! Vì nguồn này chạy iframe ngoài nên bạn cứ bấm vào ${petName} bất cứ lúc nào muốn hỏi hay tìm phim mới nha.`
-                    : `${petName} ngồi đây xem "${movie.name}"${currentEpisode?.name ? ` • Tập ${currentEpisode.name}` : ''} chung với bạn nhé! Khi phim chạy ${petName} sẽ quay lên màn hình xem cùng, lúc Pause nhớ hỏi ${petName} nha.`,
+                    ? `${petName} đang xem "${movie.name}" (Nguồn dự phòng) cùng sen nè! Sen cứ bấm vào ${petName} bất cứ lúc nào muốn hỏi hay tìm phim mới nha.`
+                    : `${petName} ngồi đây xem "${movie.name}"${currentEpisode?.name ? ` • Tập ${currentEpisode.name}` : ''} chung với sen nhé! Lúc phim chạy ${petName} sẽ quay lên xem cùng, khi Pause sen nhớ hỏi ${petName} nha.`,
             },
         ]);
     }, [movie?.slug, movie?.name, currentEpisode?.slug, currentEpisode?.name, isEmbedSource, petName, user, companion.enabled]);
@@ -280,25 +293,30 @@ const WatchCompanion = ({
 
         setMessages((prev) => [...prev.slice(-12), { role: 'user', text }]);
 
-        if (/gợi ý|đề xuất|tìm phim|phim gì|xem gì|phim khác|tương tự|cùng vibe/i.test(text)) {
+        if (/gợi ý|đề xuất|tìm phim|phim gì|xem gì|phim khác|tương tự|cùng vibe|muốn xem|anime|hoạt hình/i.test(text)) {
             setLoading(true);
             setPetMood('talking');
             try {
+                const isSameVibeOnly = /giống phim này|cùng vibe|tương tự/i.test(text);
+                const queryMsg = isSameVibeOnly
+                    ? `${Array.isArray(movie?.category) ? movie.category.map((c) => c.name).join(' ') : ''} ${text}`
+                    : text;
                 const rec = await getMoodRecommendations({
                     mood: 'surprise',
-                    message: `${movie?.name || ''} ${text}`,
+                    message: queryMsg.trim(),
                 });
                 setMessages((prev) => [
                     ...prev.slice(-12),
                     {
                         role: 'ai',
-                        text: rec?.greeting || `Mấy phim này hợp gu bạn lắm nè:`,
+                        text: rec?.greeting || `Mấy phim này hợp gu sen lắm nè:`,
                         picks: Array.isArray(rec?.picks) ? rec.picks : [],
                     },
                 ]);
                 setPetMood('excited');
-            } catch {
-                setMessages((prev) => [...prev.slice(-12), { role: 'ai', text: `Chưa lấy được danh sách gợi ý, bạn thử lại nha!` }]);
+            } catch (err) {
+                const msg = err?.response?.data?.message || `Chưa lấy được danh sách gợi ý, sen thử lại nha!`;
+                setMessages((prev) => [...prev.slice(-12), { role: 'ai', text: msg }]);
             } finally {
                 setLoading(false);
             }
@@ -319,7 +337,6 @@ const WatchCompanion = ({
         }
     };
 
-    // Chỉ user đăng nhập & bật thú cưng trong Profile mới sử dụng được
     if (!user || !companion.enabled) {
         return null;
     }
@@ -336,8 +353,6 @@ const WatchCompanion = ({
         );
     }
 
-    // Tư thế: Khi đang xem phim & KHÔNG mở chat -> quay lưng 180° hướng màn hình!
-    // Khi Pause / chưa phát / mở chat -> quay mặt 4 chân nhìn về phía người dùng!
     const currentPose = isWatchingVideo && !chatOpen ? 'watching' : 'front';
 
     const petWidget = (
@@ -346,7 +361,7 @@ const WatchCompanion = ({
             mood={chatOpen ? 'talking' : petMood}
             pose={currentPose}
             level={userLevel}
-            size={84}
+            size={petSize}
             canWalk={!fullscreenHost && currentPose !== 'watching'}
             pauseWalk={chatOpen || currentPose === 'watching'}
             containedFullscreen={Boolean(fullscreenHost)}
@@ -357,27 +372,17 @@ const WatchCompanion = ({
             panelOpen={chatOpen}
             renderBubble={() => (
                 bubbleText ? (
-                    <div className="max-w-[260px] bg-[#111]/70 backdrop-blur-2xl border border-white/10 text-xs text-gray-100 px-3 py-2.5 rounded-2xl shadow-2xl flex items-start gap-2">
-                        <button
-                            type="button"
-                            onClick={() => { setChatOpen(true); setBubbleText(''); }}
-                            className="text-left leading-relaxed hover:text-amber-300 transition cursor-pointer flex-1"
-                        >
-                            {bubbleText}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setBubbleText('')}
-                            aria-label="Đóng gợi ý"
-                            className="text-gray-400 hover:text-white cursor-pointer shrink-0 mt-0.5"
-                        >
-                            <FaTimes size={10} />
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => { setChatOpen(true); setBubbleText(''); }}
+                        className="text-left bg-[#111]/75 backdrop-blur-2xl border border-white/15 text-xs text-gray-100 px-3.5 py-2 rounded-2xl shadow-2xl hover:text-amber-300 transition cursor-pointer leading-snug line-clamp-2"
+                    >
+                        {bubbleText}
+                    </button>
                 ) : null
             )}
             renderPanel={() => (
-                <div className="w-[325px] sm:w-[365px] max-w-[calc(100vw-24px)] bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
+                <div className="w-[335px] sm:w-[375px] max-w-[calc(100vw-24px)] bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
                     {/* Header giống User Dropdown */}
                     <div className="p-3.5 flex items-center justify-between gap-2 border-b border-white/10">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -431,15 +436,18 @@ const WatchCompanion = ({
                         </div>
                     </div>
 
-                    {/* Body */}
-                    <div className="p-3 space-y-2.5 max-h-[300px] overflow-y-auto custom-scrollbar text-xs">
+                    {/* Khung chat cuộn độc lập */}
+                    <div
+                        ref={chatBodyRef}
+                        className="p-3 space-y-2.5 max-h-[300px] overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar text-xs"
+                    >
                         {messages.map((m, idx) => (
                             <div key={idx} className="space-y-1.5">
                                 <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                                     <div
                                         className={`max-w-[85%] px-3 py-2 rounded-xl leading-relaxed ${
                                             m.role === 'user'
-                                                ? 'bg-red-600/25 border border-red-500/40 text-white'
+                                                ? 'bg-red-600/30 border border-red-500/40 text-white'
                                                 : 'bg-white/5 text-gray-200'
                                         }`}
                                     >
@@ -459,7 +467,7 @@ const WatchCompanion = ({
                         )}
                     </div>
 
-                    <div className="px-3 pb-2 flex flex-wrap gap-1">
+                    <div className="px-3 py-2 border-t border-white/10 flex flex-wrap gap-1">
                         {quickReplies.map((q) => (
                             <button
                                 key={q}
@@ -489,7 +497,7 @@ const WatchCompanion = ({
                             type="submit"
                             disabled={loading || !inputText.trim()}
                             aria-label={`Gửi tin nhắn cho ${petName}`}
-                            className="p-2 rounded-xl bg-red-600/80 hover:bg-red-600 disabled:opacity-40 text-white text-xs transition cursor-pointer"
+                            className="p-2 rounded-xl bg-red-600/85 hover:bg-red-600 disabled:opacity-40 text-white text-xs transition cursor-pointer"
                         >
                             <FaPaperPlane size={11} />
                         </button>

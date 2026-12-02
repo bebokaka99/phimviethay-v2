@@ -189,7 +189,7 @@ const PetAvatar = ({
             >
                 {sharedStyles}
                 <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-[62%] h-2.5 rounded-full bg-black/45 blur-[3px] pointer-events-none" />
-                <svg viewBox="0 0 120 124" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
+                <svg viewBox="6 6 108 112" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
                     {/* Hộp bắp bên cạnh lúc xem phim */}
                     <g transform="translate(86, 86)">
                         <polygon points="2,8 22,8 20,25 4,25" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.4" />
@@ -272,7 +272,7 @@ const PetAvatar = ({
                     className="w-full h-full flex items-center justify-center"
                     style={{ transform: facing === 'right' ? 'scaleX(-1)' : 'scaleX(1)', transition: 'transform 0.25s ease' }}
                 >
-                    <svg viewBox="0 0 140 120" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
+                    <svg viewBox="4 10 126 104" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
                         {/* Đuôi */}
                         <g style={{ transformOrigin: '96px 76px' }} className="animate-[pvhTailWag_1.4s_ease-in-out_infinite]">
                             {species === 'rabbit' ? (
@@ -392,7 +392,7 @@ const PetAvatar = ({
         >
             {sharedStyles}
             <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-[68%] h-2.5 rounded-full bg-black/45 blur-[3px] pointer-events-none" />
-            <svg viewBox="0 0 120 124" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
+            <svg viewBox="6 6 108 114" className={`w-full h-full drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)] ${bodyAnim}`}>
                 {/* Đuôi vẫy nhẹ lệch ra một bên phía sau */}
                 <g style={{ transformOrigin: '80px 96px' }} className="animate-[pvhTailWag_1.6s_ease-in-out_infinite]">
                     {species === 'rabbit' ? (

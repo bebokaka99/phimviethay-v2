@@ -442,11 +442,15 @@ export function ThemeProvider({ children }) {
             if (localStorage.getItem('token') || localStorage.getItem('accessToken')) {
                 syncFromAccount();
             } else {
-                // Vừa đăng xuất: về theme khách trong localStorage (hoặc mặc định).
+                // Vừa đăng xuất: về theme khách trong localStorage (nhưng reset thú cưng AI để không dính sang tài khoản mới).
                 const local = readLocalTheme();
+                const guestTheme = pickStorableTheme({ ...(local || DEFAULT_THEME), companion: DEFAULT_THEME.companion });
                 suppressPersistRef.current = true;
-                rawRef.current = pickStorableTheme(local || DEFAULT_THEME);
-                setRawTheme(rawRef.current);
+                rawRef.current = guestTheme;
+                setRawTheme(guestTheme);
+                try {
+                    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(guestTheme));
+                } catch { /* bỏ qua */ }
             }
         };
         window.addEventListener('phimviethay:auth-changed', onAuthChanged);

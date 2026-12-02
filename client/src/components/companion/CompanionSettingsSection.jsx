@@ -39,7 +39,7 @@ const CompanionSettingsSection = ({ theme, setTheme, user, onSave, onError }) =>
                 { companion: { enabled: nextEnabled, petType, petName: cleanName } },
                 { immediate: true }
             );
-            onSave?.(nextEnabled ? `Đã bật ${cleanName} đồng hành cùng bạn!` : 'Đã tạm tắt thú cưng xem phim.');
+            onSave?.(nextEnabled ? `Đã bật ${cleanName} đồng hành cùng sen!` : 'Đã tạm tắt thú cưng xem phim.');
         } catch (err) {
             setEnabled(!nextEnabled);
             onError?.(err?.response?.data?.message || 'Không thể lưu trạng thái thú cưng.');

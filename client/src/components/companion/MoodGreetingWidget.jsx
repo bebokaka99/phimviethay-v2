@@ -8,6 +8,7 @@ import { getCurrentUser } from '../../services/authService';
 import { useTheme } from '../../context/ThemeContext';
 import { resolveCompanionConfig } from '../../config/companionPets';
 import { calculateLevel } from '../../utils/levelUtils';
+import { usePreventScrollBleed } from '../../hooks/usePreventScrollBleed';
 
 const MOOD_CHIPS = [
     { key: 'happy', label: '😂 Cần cười' },
@@ -20,11 +21,11 @@ const MOOD_CHIPS = [
 
 function getInitialGreeting(userName, petName) {
     const h = new Date().getHours();
-    const who = userName ? ` ${userName}` : '';
-    if (h >= 22 || h < 5) return `Khuya rồi${who}! Chọn tâm trạng để ${petName} tìm phim cày nhẹ nha.`;
-    if (h < 11) return `Chào buổi sáng${who}! Hôm nay bạn muốn ${petName} gợi ý gu gì nè?`;
-    if (h < 18) return `Nghỉ tay chút nhé${who}! Hôm nay tâm trạng bạn sao rồi?`;
-    return `Tối nay xem gì nào${who}? Chọn tâm trạng bên dưới để ${petName} tìm phim nhé!`;
+    const sen = userName ? `sen ${userName}` : 'sen';
+    if (h >= 22 || h < 5) return `Khuya rồi ${sen} ơi! Chọn tâm trạng hoặc nhắn ${petName} tìm phim cày nhé.`;
+    if (h < 11) return `Chào buổi sáng ${sen}! Hôm nay ${sen} muốn ${petName} tìm gu phim gì nè?`;
+    if (h < 18) return `Nghỉ tay chút nhé ${sen}! Hôm nay tâm trạng ${sen} sao rồi?`;
+    return `Tối nay xem gì nào ${sen} ơi? Chọn tâm trạng hoặc nhắn thẳng cho ${petName} nhé!`;
 }
 
 const MoodGreetingWidget = () => {
@@ -37,16 +38,25 @@ const MoodGreetingWidget = () => {
     const petName = companion.petName;
 
     const [isOpen, setIsOpen] = useState(false);
+    const [petSize, setPetSize] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 640 ? 112 : 128));
     const [teaser, setTeaser] = useState('');
     const [selectedMood, setSelectedMood] = useState('');
     const [customText, setCustomText] = useState('');
     const [loading, setLoading] = useState(false);
     const [petMood, setPetMood] = useState('greeting');
-    const [greeting, setGreeting] = useState('');
-    const [picks, setPicks] = useState([]);
+    const [messages, setMessages] = useState([]);
     const [aiPowered, setAiPowered] = useState(false);
 
     const teaserTimerRef = useRef(null);
+    const chatBodyRef = useRef(null);
+
+    usePreventScrollBleed(chatBodyRef, isOpen);
+
+    useEffect(() => {
+        const onResize = () => setPetSize(window.innerWidth < 640 ? 112 : 128);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
 
     useEffect(() => {
         const syncAuth = () => setUser(getCurrentUser());
@@ -64,13 +74,19 @@ const MoodGreetingWidget = () => {
             setTeaser('');
             return undefined;
         }
-        setGreeting(getInitialGreeting(userName, petName));
-        setTeaser(`Tối nay xem gì? Kéo hoặc bấm vào ${petName} nhé!`);
+        setMessages([{ role: 'ai', text: getInitialGreeting(userName, petName), picks: [] }]);
+        setTeaser(`Tối nay xem gì sen ơi? Bấm ${petName} chọn phim nhé!`);
         teaserTimerRef.current = setTimeout(() => setTeaser(''), 7000);
         return () => {
             if (teaserTimerRef.current) clearTimeout(teaserTimerRef.current);
         };
     }, [user, companion.enabled, userName, petName]);
+
+    useEffect(() => {
+        if (isOpen && chatBodyRef.current) {
+            chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
+        }
+    }, [messages, loading, isOpen]);
 
     const showBriefBubble = (msg, ms = 3200) => {
         setTeaser(msg);
@@ -78,23 +94,35 @@ const MoodGreetingWidget = () => {
         teaserTimerRef.current = setTimeout(() => setTeaser(''), ms);
     };
 
-    const handleAskMood = async (moodKey, message = '') => {
+    const handleAskMood = async (moodKey, userBubbleText = '', customQuery = '') => {
+        if (loading) return;
         setSelectedMood(moodKey);
+        if (userBubbleText) {
+            setMessages((prev) => [...prev.slice(-12), { role: 'user', text: userBubbleText }]);
+        }
+
         setLoading(true);
         setPetMood('talking');
         try {
             const res = await getMoodRecommendations({
                 mood: moodKey,
-                message: message.trim(),
+                message: customQuery.trim(),
                 hour: new Date().getHours(),
             });
-            setGreeting(res?.greeting || getInitialGreeting(userName, petName));
             setPetMood(res?.petMood || 'excited');
-            setPicks(Array.isArray(res?.picks) ? res.picks : []);
             setAiPowered(Boolean(res?.aiPowered));
-        } catch {
-            setGreeting(`${petName} hơi nghẽn mạng xíu, bạn thử bấm lại nha!`);
+            setMessages((prev) => [
+                ...prev.slice(-12),
+                {
+                    role: 'ai',
+                    text: res?.greeting || `${petName} chọn được mấy phim này nè:`,
+                    picks: Array.isArray(res?.picks) ? res.picks : [],
+                },
+            ]);
+        } catch (err) {
+            const msg = err?.response?.data?.message || `${petName} hơi nghẽn mạng xíu, sen thử bấm lại nha!`;
             setPetMood('curious_pause');
+            setMessages((prev) => [...prev.slice(-12), { role: 'ai', text: msg, picks: [] }]);
         } finally {
             setLoading(false);
         }
@@ -105,10 +133,9 @@ const MoodGreetingWidget = () => {
         const text = customText.trim();
         if (!text || loading) return;
         setCustomText('');
-        handleAskMood(selectedMood || 'surprise', text);
+        handleAskMood('surprise', text, text);
     };
 
-    // Chỉ user đăng nhập và bật thú cưng mới sử dụng được
     if (!user || !companion.enabled) {
         return null;
     }
@@ -119,7 +146,7 @@ const MoodGreetingWidget = () => {
             mood={isOpen ? 'talking' : petMood}
             pose="front"
             level={userLevel}
-            size={104}
+            size={petSize}
             canWalk={true}
             pauseWalk={isOpen}
             panelOpen={isOpen}
@@ -129,27 +156,17 @@ const MoodGreetingWidget = () => {
             petTitle={`Bấm để trò chuyện hoặc kéo thả ${petName}`}
             renderBubble={() => (
                 teaser ? (
-                    <div className="bg-[#111]/70 backdrop-blur-2xl border border-white/10 text-white text-xs px-3 py-2 rounded-2xl shadow-2xl flex items-center gap-2 max-w-[230px]">
-                        <button
-                            type="button"
-                            onClick={() => { setIsOpen(true); setTeaser(''); }}
-                            className="text-left hover:text-amber-300 transition cursor-pointer font-medium leading-snug"
-                        >
-                            {teaser}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setTeaser('')}
-                            aria-label="Đóng lời chào"
-                            className="text-gray-400 hover:text-white shrink-0 cursor-pointer"
-                        >
-                            <FaTimes size={10} />
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => { setIsOpen(true); setTeaser(''); }}
+                        className="text-left bg-[#111]/75 backdrop-blur-2xl border border-white/15 text-white text-xs px-3.5 py-2 rounded-2xl shadow-2xl hover:text-amber-300 transition cursor-pointer font-medium leading-snug line-clamp-2"
+                    >
+                        {teaser}
+                    </button>
                 ) : null
             )}
             renderPanel={() => (
-                <div className="w-[330px] sm:w-[375px] max-w-[calc(100vw-24px)] bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
+                <div className="w-[340px] sm:w-[390px] max-w-[calc(100vw-24px)] bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
                     {/* Header giống User Dropdown */}
                     <div className="p-3.5 flex items-center justify-between gap-2.5 border-b border-white/10">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -176,58 +193,68 @@ const MoodGreetingWidget = () => {
                         </button>
                     </div>
 
-                    {/* Body */}
-                    <div className="p-3 space-y-3 max-h-[60vh] overflow-y-auto custom-scrollbar">
-                        <div className="px-3 py-2.5 rounded-xl bg-white/5 text-xs sm:text-sm text-gray-200 leading-relaxed">
-                            {loading ? (
-                                <span className="inline-flex items-center gap-2 text-amber-300 font-semibold">
-                                    <FaSpinner className="animate-spin" /> {petName} đang lựa phim đúng gu cho bạn...
-                                </span>
-                            ) : (
-                                greeting
-                            )}
-                        </div>
-
-                        <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5 px-0.5">
-                                Tâm trạng hôm nay
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                                {MOOD_CHIPS.map((m) => (
-                                    <button
-                                        key={m.key}
-                                        type="button"
-                                        disabled={loading}
-                                        onClick={() => handleAskMood(m.key)}
-                                        className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                                            selectedMood === m.key
-                                                ? 'bg-red-600/25 border border-red-500/40 text-white font-bold'
-                                                : 'bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
+                    {/* Khung hội thoại cuộn độc lập (không làm cuộn trang ngoài) */}
+                    <div
+                        ref={chatBodyRef}
+                        className="p-3 space-y-2.5 max-h-[340px] overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar"
+                    >
+                        {messages.map((m, idx) => (
+                            <div key={idx} className="space-y-1.5">
+                                <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                    <div
+                                        className={`max-w-[85%] px-3 py-2 rounded-xl text-xs sm:text-[13px] leading-relaxed ${
+                                            m.role === 'user'
+                                                ? 'bg-red-600/30 border border-red-500/40 text-white'
+                                                : 'bg-white/5 text-gray-200'
                                         }`}
                                     >
-                                        {m.label}
-                                    </button>
-                                ))}
+                                        {m.text}
+                                    </div>
+                                </div>
+                                {m.picks?.length > 0 && (
+                                    <div className="pt-0.5">
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 mb-1 px-0.5">
+                                            <FaMagic /> Chọn xem ngay
+                                        </p>
+                                        <MoviePickCards picks={m.picks} onSelect={() => setIsOpen(false)} />
+                                    </div>
+                                )}
                             </div>
-                        </div>
+                        ))}
 
-                        {picks.length > 0 && (
-                            <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 mb-1 px-0.5">
-                                    <FaMagic /> Chọn xem ngay
-                                </p>
-                                <MoviePickCards picks={picks} onSelect={() => setIsOpen(false)} />
+                        {loading && (
+                            <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold px-1">
+                                <FaSpinner className="animate-spin" /> {petName} đang tìm phim đúng gu cho sen...
                             </div>
                         )}
                     </div>
 
-                    {/* Input */}
+                    {/* Tag tâm trạng nhanh */}
+                    <div className="px-3 py-2 border-t border-white/10 flex flex-wrap gap-1.5">
+                        {MOOD_CHIPS.map((m) => (
+                            <button
+                                key={m.key}
+                                type="button"
+                                disabled={loading}
+                                onClick={() => handleAskMood(m.key, m.label, '')}
+                                className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+                                    selectedMood === m.key
+                                        ? 'bg-red-600/25 border border-red-500/40 text-white font-bold'
+                                        : 'bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
+                                }`}
+                            >
+                                {m.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Input chat */}
                     <form onSubmit={handleSubmitCustom} className="p-2.5 border-t border-white/10 flex items-center gap-2">
                         <input
                             type="text"
                             value={customText}
                             onChange={(e) => setCustomText(e.target.value)}
-                            placeholder={`VD: ${petName} ơi tìm phim hành động Hàn...`}
+                            placeholder={`Nhắn ${petName} (vd: anime tình cảm chill)...`}
                             maxLength={180}
                             className="flex-1 bg-white/5 border border-white/10 focus:border-white/30 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-400 outline-none"
                         />
@@ -235,7 +262,7 @@ const MoodGreetingWidget = () => {
                             type="submit"
                             disabled={loading || !customText.trim()}
                             aria-label="Gửi yêu cầu gợi ý phim"
-                            className="p-2.5 rounded-xl hover:bg-white/10 bg-red-600/80 hover:bg-red-600 disabled:opacity-40 text-white text-xs transition cursor-pointer shrink-0"
+                            className="p-2.5 rounded-xl bg-red-600/85 hover:bg-red-600 disabled:opacity-40 text-white text-xs transition cursor-pointer shrink-0"
                         >
                             <FaPaperPlane size={12} />
                         </button>

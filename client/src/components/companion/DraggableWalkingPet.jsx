@@ -266,10 +266,10 @@ const DraggableWalkingPet = ({
                 </div>
             )}
 
-            {/* Bong bóng thoại nhỏ */}
+            {/* Bong bóng thoại nhỏ (rộng tự nhiên theo nội dung tối đa 1-2 dòng, không bó hẹp theo size pet) */}
             {!panelOpen && !isDragging && renderBubble && (
                 <div
-                    className={`absolute bottom-full mb-1 pointer-events-auto ${isRightSide ? 'right-1' : 'left-1'}`}
+                    className={`absolute bottom-full mb-1.5 w-max max-w-[min(320px,calc(100vw-28px))] pointer-events-auto ${isRightSide ? 'right-0' : 'left-0'}`}
                 >
                     {renderBubble(isRightSide)}
                 </div>

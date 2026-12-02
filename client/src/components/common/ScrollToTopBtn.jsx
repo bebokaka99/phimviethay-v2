@@ -26,7 +26,7 @@ const ScrollToTopBtn = () => {
   };
 
   return (
-    <div className="fixed bottom-32 right-5 sm:right-7 z-[70] pointer-events-none">
+    <div className="fixed bottom-40 right-5 sm:right-7 z-[70] pointer-events-none">
       <button
         type="button"
         onClick={scrollToTop}
