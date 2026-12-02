@@ -1,135 +1,271 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
+import { FaUser, FaEnvelope, FaLock, FaIdCard, FaCheckCircle } from 'react-icons/fa';
 import { register, getCurrentUser } from '../services/authService';
-import { FaArrowLeft, FaUser, FaEnvelope, FaLock, FaIdCard, FaCheckCircle, FaExclamationCircle, FaTimes } from 'react-icons/fa';
-// Tạm ẩn — Google auth làm lại sau (đăng ký Google tạm dừng, xem 002_add_google_auth.sql)
-// import { FcGoogle } from 'react-icons/fc'; // [NEW] Import icon Google
-import LogoImg from '../assets/logo.png';
+import AuthLayout, { PasswordInput } from '../components/auth/AuthLayout';
 
-// Component Toast thông báo (Giữ nguyên logic cũ của bạn)
-const Toast = ({ type, message, onClose }) => {
-    useEffect(() => { const timer = setTimeout(onClose, 3000); return () => clearTimeout(timer); }, [onClose]);
-    const isSuccess = type === 'success';
-    return (
-        <div className={`fixed top-6 right-6 z-[200] flex items-center gap-4 px-6 py-4 rounded-xl border-l-4 backdrop-blur-md animate-fade-in-down transition-all shadow-2xl ${isSuccess ? 'bg-green-900/90 text-white border-green-500 shadow-green-900/30' : 'bg-red-900/90 text-white border-red-600 shadow-red-900/30'}`}>
-            <div className={`p-1 rounded-full ${isSuccess ? 'bg-green-500/20' : 'bg-red-500/20'}`}>{isSuccess ? <FaCheckCircle className="text-xl text-green-400" /> : <FaExclamationCircle className="text-xl text-red-400" />}</div>
-            <div>
-                <h4 className={`font-bold text-sm uppercase tracking-wider ${isSuccess ? 'text-green-400' : 'text-red-400'}`}>{isSuccess ? 'Thành công' : 'Thông báo'}</h4>
-                <p className="text-xs opacity-90 mt-0.5 text-gray-100">{message}</p>
-            </div>
-            <button onClick={onClose} className="ml-2 text-white/50 hover:text-white transition"><FaTimes /></button>
-        </div>
-    );
-};
+function getPasswordStrength(password = '') {
+    if (!password) return { score: 0, label: '', color: 'bg-white/10', textColor: 'text-gray-400' };
+    let score = 0;
+    if (password.length >= 6) score += 1;
+    if (password.length >= 9) score += 1;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+    if (/\d/.test(password) || /[^a-zA-Z0-9]/.test(password)) score += 1;
+
+    if (password.length < 6 || score <= 1) {
+        return { score: 1, label: 'Yếu (tối thiểu 6 ký tự)', color: 'bg-red-500', textColor: 'text-red-400' };
+    }
+    if (score === 2) {
+        return { score: 2, label: 'Trung bình', color: 'bg-amber-500', textColor: 'text-amber-400' };
+    }
+    if (score === 3) {
+        return { score: 3, label: 'Khá tốt', color: 'bg-sky-500', textColor: 'text-sky-400' };
+    }
+    return { score: 4, label: 'Mạnh', color: 'bg-emerald-500', textColor: 'text-emerald-400' };
+}
 
 const Register = () => {
     const navigate = useNavigate();
-    const [formData, setFormData] = useState({ fullname: '', username: '', email: '', password: '', confirmPassword: '' });
+    const [formData, setFormData] = useState({
+        fullname: '',
+        username: '',
+        email: '',
+        password: '',
+        confirmPassword: '',
+    });
+    const [error, setError] = useState('');
     const [toast, setToast] = useState(null);
     const [loading, setLoading] = useState(false);
 
-    useEffect(() => { if (getCurrentUser()) navigate('/'); }, [navigate]);
+    useEffect(() => {
+        if (getCurrentUser()) navigate('/');
+    }, [navigate]);
+
+    const usernameInvalid = Boolean(formData.username) && !/^[a-zA-Z0-9_]+$/.test(formData.username);
+    const strength = useMemo(() => getPasswordStrength(formData.password), [formData.password]);
+    const hasConfirm = Boolean(formData.confirmPassword);
+    const passwordMatches = hasConfirm && formData.password === formData.confirmPassword;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        setError('');
         setToast(null);
 
+        const cleanFullname = formData.fullname.trim();
+        const cleanUsername = formData.username.trim();
+        const cleanEmail = formData.email.trim();
+
+        if (!cleanUsername || !/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
+            const msg = 'Tên đăng nhập chỉ được gồm chữ cái không dấu, số và dấu gạch dưới (_).';
+            setError(msg);
+            setToast({ type: 'error', message: msg });
+            return;
+        }
+
+        if (formData.password.length < 6) {
+            const msg = 'Mật khẩu phải có ít nhất 6 ký tự.';
+            setError(msg);
+            setToast({ type: 'error', message: msg });
+            return;
+        }
+
         if (formData.password !== formData.confirmPassword) {
-            setToast({ type: 'error', message: 'Mật khẩu nhập lại không khớp!' });
+            const msg = 'Mật khẩu nhập lại không khớp!';
+            setError(msg);
+            setToast({ type: 'error', message: msg });
             return;
         }
 
         setLoading(true);
         try {
-            const { confirmPassword, ...dataToSend } = formData;
-            await register(dataToSend);
-            setToast({ type: 'success', message: 'Đăng ký thành công! Đang chuyển hướng...' });
-            setTimeout(() => navigate('/login'), 1500);
+            await register({
+                fullname: cleanFullname || cleanUsername,
+                username: cleanUsername,
+                email: cleanEmail,
+                password: formData.password,
+            });
+            setToast({ type: 'success', message: 'Đăng ký thành công! Đang chuyển sang đăng nhập...' });
+            setTimeout(() => {
+                navigate(`/login?username=${encodeURIComponent(cleanUsername)}&registered=1`);
+            }, 900);
         } catch (err) {
-            const msg = err.response?.data?.message || err.message || "Đăng ký thất bại";
+            const msg = typeof err === 'string'
+                ? err
+                : (err?.response?.data?.message || err?.message || 'Đăng ký thất bại');
+            setError(msg);
             setToast({ type: 'error', message: msg });
         } finally {
             setLoading(false);
         }
     };
 
-    // Tạm ẩn — Google auth làm lại sau (đăng ký Google tạm dừng)
-    // [NEW] Hàm xử lý Google Login
-    // const handleGoogleLogin = () => {
-    //     let API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    //     // Xử lý chuỗi để đảm bảo đúng đường dẫn Auth
-    //     API_URL = API_URL.replace(/\/$/, '');
-    //     API_URL = API_URL.replace(/\/api$/, '');
-    //
-    //     // Chuyển hướng sang Google
-    //     window.open(`${API_URL}/api/auth/google`, "_self");
-    // };
-
     return (
-        <div className="min-h-screen bg-[#050505] flex items-center justify-center relative overflow-hidden font-sans py-10">
-            <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1626814026160-2237a95fc5a0?q=80&w=2070&auto=format&fit=crop')] bg-cover bg-center opacity-40 blur-sm scale-105 animate-pulse-slow"></div>
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/50"></div>
+        <>
+            <Helmet>
+                <title>Đăng ký thành viên | PhimVietHay</title>
+                <meta name="description" content="Tạo tài khoản PhimVietHay miễn phí để lưu phim, tạo playlist và tham gia diễn đàn." />
+                <meta name="robots" content="noindex" />
+            </Helmet>
 
-            {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+            <AuthLayout
+                mode="register"
+                title="Tạo tài khoản mới"
+                subtitle="Miễn phí trọn đời • Mở khóa đầy đủ tính năng thành viên."
+                error={error}
+                toast={toast}
+                onCloseToast={() => setToast(null)}
+            >
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label htmlFor="reg-fullname" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
+                                Tên hiển thị
+                            </label>
+                            <div className="relative group">
+                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
+                                    <FaIdCard size={14} />
+                                </div>
+                                <input
+                                    id="reg-fullname"
+                                    name="name"
+                                    type="text"
+                                    placeholder="VD: Nguyễn Văn A"
+                                    required
+                                    autoComplete="name"
+                                    className="w-full pl-11 pr-3 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500"
+                                    value={formData.fullname}
+                                    onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
+                                />
+                            </div>
+                        </div>
 
-            <div className="relative z-10 w-full max-w-lg p-8 bg-black/60 backdrop-blur-xl rounded-2xl shadow-[0_0_40px_rgba(229,9,20,0.2)] border border-white/10 animate-fade-in-up">
-                <button onClick={() => navigate('/')} className="absolute top-5 left-5 text-gray-400 hover:text-white transition p-2 hover:bg-white/10 rounded-full"><FaArrowLeft /></button>
-
-                 <div className="text-center mb-8 flex justify-center">
-                     <img src={LogoImg} alt="PhimVietHay Logo" className="h-16 md:h-20 object-contain drop-shadow-xl hover:scale-105 transition-transform duration-300" />
-                </div>
-
-                <h2 className="text-2xl font-bold text-white mb-6 text-center tracking-wide">Đăng Ký Thành Viên</h2>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="relative group">
-                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-phim-accent transition-colors"><FaIdCard /></div>
-                        <input type="text" placeholder="Tên hiển thị (VD: Nguyễn Văn A)" required className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#1a1a1a]/80 text-white border border-white/10 focus:border-phim-accent focus:ring-2 focus:ring-phim-accent/30 transition-all outline-none placeholder-gray-500" value={formData.fullname} onChange={(e) => setFormData({...formData, fullname: e.target.value})}/>
+                        <div>
+                            <label htmlFor="reg-username" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
+                                Tên đăng nhập
+                            </label>
+                            <div className="relative group">
+                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
+                                    <FaUser size={13} />
+                                </div>
+                                <input
+                                    id="reg-username"
+                                    name="username"
+                                    type="text"
+                                    placeholder="motphim_99"
+                                    required
+                                    autoComplete="username"
+                                    className={`w-full pl-11 pr-3 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border transition-all outline-none placeholder-gray-500 ${
+                                        usernameInvalid
+                                            ? 'border-red-500/70 focus:border-red-500 focus:ring-2 focus:ring-red-500/25'
+                                            : 'border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25'
+                                    }`}
+                                    value={formData.username}
+                                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                                />
+                            </div>
+                            {usernameInvalid ? (
+                                <p className="text-[11px] text-red-400 mt-1 ml-1">Chỉ dùng chữ không dấu, số và dấu _</p>
+                            ) : (
+                                <p className="text-[11px] text-gray-500 mt-1 ml-1">Viết liền không dấu (VD: an_nguyen)</p>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="relative group">
-                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-phim-accent transition-colors"><FaUser /></div>
-                        <input type="text" placeholder="Tên đăng nhập (Viết liền không dấu)" required pattern="[a-zA-Z0-9_]+" className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#1a1a1a]/80 text-white border border-white/10 focus:border-phim-accent focus:ring-2 focus:ring-phim-accent/30 transition-all outline-none placeholder-gray-500" value={formData.username} onChange={(e) => setFormData({...formData, username: e.target.value})}/>
+                    <div>
+                        <label htmlFor="reg-email" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
+                            Địa chỉ Email
+                        </label>
+                        <div className="relative group">
+                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--accent)] transition-colors">
+                                <FaEnvelope size={14} />
+                            </div>
+                            <input
+                                id="reg-email"
+                                name="email"
+                                type="email"
+                                placeholder="email@domain.com"
+                                required
+                                autoComplete="email"
+                                className="w-full pl-11 pr-4 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] text-white text-sm border border-white/10 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all outline-none placeholder-gray-500"
+                                value={formData.email}
+                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                            />
+                        </div>
                     </div>
 
-                    <div className="relative group">
-                          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-phim-accent transition-colors"><FaEnvelope /></div>
-                        <input type="email" placeholder="Địa chỉ Email" required className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#1a1a1a]/80 text-white border border-white/10 focus:border-phim-accent focus:ring-2 focus:ring-phim-accent/30 transition-all outline-none placeholder-gray-500" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})}/>
-                    </div>
-                    
-                    <div className="relative group">
-                          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-phim-accent transition-colors"><FaLock /></div>
-                        <input type="password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" required minLength={6} className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#1a1a1a]/80 text-white border border-white/10 focus:border-phim-accent focus:ring-2 focus:ring-phim-accent/30 transition-all outline-none placeholder-gray-500" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})}/>
+                    <div>
+                        <label htmlFor="reg-password" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
+                            Mật khẩu
+                        </label>
+                        <PasswordInput
+                            id="reg-password"
+                            name="new-password"
+                            icon={FaLock}
+                            placeholder="Tối thiểu 6 ký tự"
+                            minLength={6}
+                            autoComplete="new-password"
+                            value={formData.password}
+                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        />
+                        {formData.password && (
+                            <div className="mt-2 px-1">
+                                <div className="grid grid-cols-4 gap-1.5 mb-1">
+                                    {[1, 2, 3, 4].map((level) => (
+                                        <div
+                                            key={level}
+                                            className={`h-1 rounded-full transition-colors ${
+                                                strength.score >= level ? strength.color : 'bg-white/10'
+                                            }`}
+                                        />
+                                    ))}
+                                </div>
+                                <p className={`text-[11px] font-semibold ${strength.textColor}`}>{strength.label}</p>
+                            </div>
+                        )}
                     </div>
 
-                    <div className="relative group">
-                          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-phim-accent transition-colors"><FaCheckCircle /></div>
-                        <input type="password" placeholder="Nhập lại mật khẩu" required className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#1a1a1a]/80 text-white border border-white/10 focus:border-phim-accent focus:ring-2 focus:ring-phim-accent/30 transition-all outline-none placeholder-gray-500" value={formData.confirmPassword} onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})}/>
+                    <div>
+                        <label htmlFor="reg-confirm-password" className="block text-xs font-bold text-gray-300 mb-1.5 ml-1">
+                            Nhập lại mật khẩu
+                        </label>
+                        <PasswordInput
+                            id="reg-confirm-password"
+                            name="confirm-password"
+                            icon={FaCheckCircle}
+                            placeholder="Nhập lại mật khẩu giống ở trên"
+                            autoComplete="new-password"
+                            value={formData.confirmPassword}
+                            onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                        />
+                        {hasConfirm && (
+                            <p className={`text-[11px] font-semibold mt-1 ml-1 ${passwordMatches ? 'text-emerald-400' : 'text-red-400'}`}>
+                                {passwordMatches ? '✓ Mật khẩu khớp' : 'Mật khẩu nhập lại chưa khớp'}
+                            </p>
+                        )}
                     </div>
 
-                    <button disabled={loading} className="w-full py-3.5 rounded-xl bg-phim-accent text-white font-bold text-lg hover:bg-[var(--accent-hover)] transition-all transform active:scale-95 shadow-lg shadow-red-900/30 mt-4 disabled:opacity-70 disabled:cursor-not-allowed">
-                        {loading ? 'Đang xử lý...' : 'Đăng Ký Ngay'}
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] text-white font-bold text-base hover:brightness-110 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-black/40 relative overflow-hidden group cursor-pointer mt-2"
+                    >
+                        <span className="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
+                        <span className="relative z-10">{loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Ngay'}</span>
                     </button>
                 </form>
 
-                {/* Tạm ẩn — Google auth làm lại sau (đăng ký Google tạm dừng).
-                    Nút đăng ký nhanh bằng Google (divider "Hoặc" + button FcGoogle)
-                    đã comment lại tại đây để khôi phục dễ. */}
-                {/* <div className="my-6 flex items-center gap-4">
-                    <div className="h-[1px] bg-white/10 flex-1"></div>
-                    <span className="text-gray-500 text-xs font-bold uppercase tracking-wider">Hoặc</span>
-                    <div className="h-[1px] bg-white/10 flex-1"></div>
+                <div className="mt-6 pt-5 border-t border-white/10 text-gray-400 text-xs sm:text-sm text-center">
+                    Đã có tài khoản?{' '}
+                    <Link
+                        to="/login"
+                        className="text-white hover:text-[var(--accent)] hover:underline font-bold ml-1 transition-colors"
+                    >
+                        Đăng nhập ngay
+                    </Link>
                 </div>
-                <button onClick={handleGoogleLogin} className="w-full py-3.5 rounded-xl bg-white text-black font-bold text-md hover:bg-gray-100 transition-all transform active:scale-[0.98] flex items-center justify-center gap-3 shadow-lg group">
-                    <FcGoogle className="text-2xl group-hover:scale-110 transition-transform" />
-                    <span>Đăng ký nhanh bằng Google</span>
-                </button> */}
-
-                <div className="mt-6 text-gray-400 text-sm text-center">
-                    Đã có tài khoản? <span onClick={() => navigate('/login')} className="text-white hover:underline cursor-pointer font-bold ml-1 transition-colors hover:text-phim-accent">Đăng nhập ngay</span>.
-                </div>
-            </div>
-        </div>
+            </AuthLayout>
+        </>
     );
 };
 
