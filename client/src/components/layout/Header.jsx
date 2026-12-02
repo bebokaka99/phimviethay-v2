@@ -46,6 +46,8 @@ const Header = () => {
     const [openMenu, setOpenMenu] = useState(null); // 'danh-sach' | 'the-loai' | 'quoc-gia' | 'user' | null
     const openTimerRef = useRef(null);
     const closeTimerRef = useRef(null);
+    const openSourceRef = useRef(null); // 'hover' | 'click' | null
+    const lastPointerTypeRef = useRef('mouse');
     const menuPanelRefs = useRef({});
     const navRef = useRef(null);
     const userMenuRef = useRef(null);
@@ -53,6 +55,11 @@ const Header = () => {
 
     // Giai đoạn 3 (H6): tìm kiếm trong drawer mobile.
     const [drawerSearch, setDrawerSearch] = useState('');
+
+    const clearMenuTimers = useCallback(() => {
+        if (openTimerRef.current) { clearTimeout(openTimerRef.current); openTimerRef.current = null; }
+        if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
+    }, []);
 
     // UI 22/11/2026: mở ô tìm kiếm thì tự focus để gõ ngay (trước đây mở
     // ra nhưng không focus, phải bấm thêm 1 lần vào ô).
@@ -98,19 +105,24 @@ const Header = () => {
                 setShowSearch(true);
             }
             if (e.key === 'Escape') {
+                clearMenuTimers();
+                openSourceRef.current = null;
                 setOpenMenu(null);
                 setShowSearch(false);
             }
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, []);
+    }, [clearMenuTimers]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (searchRef.current && !searchRef.current.contains(event.target)) setShowSearch(false);
-            if (navRef.current && !navRef.current.contains(event.target)
-                && userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+            const inNav = navRef.current && navRef.current.contains(event.target);
+            const inUserMenu = userMenuRef.current && userMenuRef.current.contains(event.target);
+            if (!inNav && !inUserMenu) {
+                clearMenuTimers();
+                openSourceRef.current = null;
                 setOpenMenu(null);
             }
         };
@@ -131,16 +143,17 @@ const Header = () => {
             setUser(currentUser);
         };
         
-        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('pointerdown', handleClickOutside);
         initHeaderData(); 
 
         return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('pointerdown', handleClickOutside);
         };
-    }, [loadMenuData]);
+    }, [loadMenuData, clearMenuTimers]);
 
     useEffect(() => {
         setMobileMenuOpen(false);
+        openSourceRef.current = null;
         setOpenMenu(null);
         window.scrollTo(0, 0);
     }, [location]);
@@ -161,30 +174,43 @@ const Header = () => {
 
     useEffect(() => { setActiveResult(-1); }, [results]);
 
-    // --- Giai đoạn 3 (H3): mở/đóng dropdown ---
-    const clearMenuTimers = () => {
-        if (openTimerRef.current) { clearTimeout(openTimerRef.current); openTimerRef.current = null; }
-        if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
-    };
+    // --- Giai đoạn 3 (H3): mở/đóng dropdown (hỗ trợ cả hover chuột, click ghim và chạm cảm ứng) ---
     const scheduleOpenMenu = (name) => {
+        if (lastPointerTypeRef.current === 'touch') return;
         clearMenuTimers();
-        openTimerRef.current = setTimeout(() => setOpenMenu(name), 150);
+        openTimerRef.current = setTimeout(() => {
+            setOpenMenu((prev) => {
+                if (prev === name && openSourceRef.current === 'click') return prev;
+                openSourceRef.current = 'hover';
+                return name;
+            });
+        }, 150);
     };
     const scheduleCloseMenu = () => {
+        if (openSourceRef.current === 'click') return;
         clearMenuTimers();
-        closeTimerRef.current = setTimeout(() => setOpenMenu(null), 200);
+        closeTimerRef.current = setTimeout(() => {
+            openSourceRef.current = null;
+            setOpenMenu(null);
+        }, 200);
     };
-    const toggleMenu = (name) => {
+    // Click để mở & ghim menu (không bị đóng nhầm nếu hover đã mở trước đó 150ms);
+    // click lại lần nữa vào chính trigger đang ghim sẽ đóng menu.
+    const handleMenuClick = (name) => {
         clearMenuTimers();
-        setOpenMenu(prev => (prev === name ? null : name));
+        setOpenMenu((prev) => {
+            if (prev === name && openSourceRef.current === 'click') {
+                openSourceRef.current = null;
+                return null;
+            }
+            openSourceRef.current = 'click';
+            return name;
+        });
     };
-    // Fix nhanh 23/11/2026: click vào avatar chỉ MỞ dropdown user khi đang
-    // đóng, KHÔNG toggle đóng khi đang mở (user trỏ vào thì mở, nhấn theo
-    // thói quen thì click toggle làm nó mất). Đóng bằng: rời chuột (delay
-    // 200ms như hiện tại), click ra ngoài, hoặc Escape. Chỉ dùng cho
-    // dropdown user; các dropdown menu khác giữ nguyên toggleMenu.
+    // Click vào avatar chỉ MỞ/ghim dropdown user khi đang đóng hoặc chỉ mới hover.
     const openUserMenu = () => {
         clearMenuTimers();
+        openSourceRef.current = 'click';
         setOpenMenu(prev => (prev === 'user' ? prev : 'user'));
     };
     // Điều hướng bằng phím mũi tên trong menu đang mở; Escape đóng menu.
@@ -194,7 +220,12 @@ const Header = () => {
             if (e.key === 'Escape') setOpenMenu(null);
             return;
         }
-        if (e.key === 'Escape') { setOpenMenu(null); return; }
+        if (e.key === 'Escape') {
+            clearMenuTimers();
+            openSourceRef.current = null;
+            setOpenMenu(null);
+            return;
+        }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
         if (!openMenu) return;
         const container = menuPanelRefs.current[openMenu];
@@ -299,7 +330,7 @@ const Header = () => {
     // trong suốt, hover bg-white/10, đang chọn bg-red-600/15, nút "Xem tất
     // cả" trong suốt + hover bg-white/10.
     const dropdownPanelBg = 'bg-[#111]/60 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl';
-    const menuPanelClass = (name) => `absolute top-full left-0 mt-2 ${dropdownPanelBg} transition-all duration-200 ${openMenu === name ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2'}`;
+    const menuPanelClass = (name) => `absolute top-full left-0 mt-2 z-50 ${dropdownPanelBg} transition-all duration-200 ${openMenu === name ? 'opacity-100 visible translate-y-0 pointer-events-auto' : 'opacity-0 invisible translate-y-2 pointer-events-none'}`;
     // Dòng dọc kiểu truyền thống (dùng chung cho Danh sách / Thể loại /
     // Quốc gia): thường trong suốt, hover mờ trắng, active đỏ mờ.
     const dropdownItemClass = (active) => `block px-4 py-2.5 text-sm transition-colors truncate ${active ? 'bg-red-600/15 text-white font-bold' : 'text-gray-300 hover:text-white hover:bg-white/10'}`;
@@ -323,60 +354,60 @@ const Header = () => {
                                     {({ isActive }) => (<>Trang chủ<span className={underlineClass(isActive)} /></>)}
                                 </NavLink>
                             </li>
-                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('danh-sach')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
-                                <button onClick={() => toggleMenu('danh-sach')} aria-expanded={openMenu === 'danh-sach'} aria-haspopup="true" className={`${triggerClass(isDanhSachActive || openMenu === 'danh-sach')} relative`}>
+                            <li className="relative shrink-0" onPointerEnter={(e) => { lastPointerTypeRef.current = e.pointerType; if (e.pointerType === 'mouse') scheduleOpenMenu('danh-sach'); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }} onKeyDown={handleMenuKeyDown}>
+                                <button type="button" onClick={() => handleMenuClick('danh-sach')} aria-expanded={openMenu === 'danh-sach'} aria-haspopup="true" className={`${triggerClass(isDanhSachActive || openMenu === 'danh-sach')} relative px-2.5 xl:px-3 py-2 cursor-pointer`}>
                                     Danh sách <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'danh-sach' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isDanhSachActive)} />
                                 </button>
-                                <div ref={el => { menuPanelRefs.current['danh-sach'] = el; }} className={`${menuPanelClass('danh-sach')} w-48 overflow-hidden py-2`} onMouseEnter={clearMenuTimers} onMouseLeave={scheduleCloseMenu}>
-                                    {LIST_ITEMS.map((item) => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} className={dropdownItemClass(location.pathname === `/danh-sach/${item.slug}`)}>{item.name}</Link>))}
+                                <div ref={el => { menuPanelRefs.current['danh-sach'] = el; }} className={`${menuPanelClass('danh-sach')} w-48 overflow-hidden py-2`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') clearMenuTimers(); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }}>
+                                    {LIST_ITEMS.map((item) => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} onClick={() => { openSourceRef.current = null; setOpenMenu(null); }} className={dropdownItemClass(location.pathname === `/danh-sach/${item.slug}`)}>{item.name}</Link>))}
                                 </div>
                             </li>
-                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('the-loai')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
-                                <button onClick={() => toggleMenu('the-loai')} aria-expanded={openMenu === 'the-loai'} aria-haspopup="true" className={`${triggerClass(isTheLoaiActive || openMenu === 'the-loai')} relative`}>
+                            <li className="relative shrink-0" onPointerEnter={(e) => { lastPointerTypeRef.current = e.pointerType; if (e.pointerType === 'mouse') scheduleOpenMenu('the-loai'); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }} onKeyDown={handleMenuKeyDown}>
+                                <button type="button" onClick={() => handleMenuClick('the-loai')} aria-expanded={openMenu === 'the-loai'} aria-haspopup="true" className={`${triggerClass(isTheLoaiActive || openMenu === 'the-loai')} relative px-2.5 xl:px-3 py-2 cursor-pointer`}>
                                     Thể loại <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'the-loai' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isTheLoaiActive)} />
                                 </button>
-                                <div ref={el => { menuPanelRefs.current['the-loai'] = el; }} className={`${menuPanelClass('the-loai')} w-64 max-w-[calc(100vw-2rem)] overflow-hidden py-2`} onMouseEnter={clearMenuTimers} onMouseLeave={scheduleCloseMenu}>
+                                <div ref={el => { menuPanelRefs.current['the-loai'] = el; }} className={`${menuPanelClass('the-loai')} w-64 max-w-[calc(100vw-2rem)] overflow-hidden py-2`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') clearMenuTimers(); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }}>
                                     {menuError ? (
                                         <div className="py-6 text-center">
                                             <p className="text-sm text-gray-400 mb-3">Không tải được danh sách thể loại.</p>
-                                            <button onClick={loadMenuData} className="px-4 py-2 rounded-lg bg-red-600/70 text-white text-xs font-bold hover:bg-red-600/80 transition">Bấm để thử lại</button>
+                                            <button type="button" onClick={loadMenuData} className="px-4 py-2 rounded-lg bg-red-600/70 text-white text-xs font-bold hover:bg-red-600/80 transition">Bấm để thử lại</button>
                                         </div>
                                     ) : menuLoading ? (
                                         <div className="py-6 flex items-center justify-center gap-2 text-sm text-gray-500"><FaSpinner className="animate-spin text-red-500" /> Đang tải...</div>
                                     ) : (
                                         <>
                                             <div className="max-h-[420px] overflow-y-auto custom-scrollbar">
-                                                {visibleGenres.map((item) => (<Link key={item._id} to={`/the-loai/${item.slug}`} className={dropdownItemClass(location.pathname === `/the-loai/${item.slug}`)}>{item.name}</Link>))}
+                                                {visibleGenres.map((item) => (<Link key={item._id} to={`/the-loai/${item.slug}`} onClick={() => { openSourceRef.current = null; setOpenMenu(null); }} className={dropdownItemClass(location.pathname === `/the-loai/${item.slug}`)}>{item.name}</Link>))}
                                             </div>
                                             <div className="border-t border-white/10 mt-1 pt-1">
-                                                <Link to="/danh-sach/phim-moi" className="block px-4 py-2.5 text-sm font-bold text-red-500 hover:text-red-400 hover:bg-white/10 transition text-center">Xem tất cả phim →</Link>
+                                                <Link to="/danh-sach/phim-moi" onClick={() => { openSourceRef.current = null; setOpenMenu(null); }} className="block px-4 py-2.5 text-sm font-bold text-red-500 hover:text-red-400 hover:bg-white/10 transition text-center">Xem tất cả phim →</Link>
                                             </div>
                                         </>
                                     )}
                                 </div>
                             </li>
-                            <li className="relative px-2.5 xl:px-3 py-2 cursor-pointer shrink-0" onMouseEnter={() => scheduleOpenMenu('quoc-gia')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
-                                <button onClick={() => toggleMenu('quoc-gia')} aria-expanded={openMenu === 'quoc-gia'} aria-haspopup="true" className={`${triggerClass(isQuocGiaActive || openMenu === 'quoc-gia')} relative`}>
+                            <li className="relative shrink-0" onPointerEnter={(e) => { lastPointerTypeRef.current = e.pointerType; if (e.pointerType === 'mouse') scheduleOpenMenu('quoc-gia'); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }} onKeyDown={handleMenuKeyDown}>
+                                <button type="button" onClick={() => handleMenuClick('quoc-gia')} aria-expanded={openMenu === 'quoc-gia'} aria-haspopup="true" className={`${triggerClass(isQuocGiaActive || openMenu === 'quoc-gia')} relative px-2.5 xl:px-3 py-2 cursor-pointer`}>
                                     Quốc gia <FaChevronDown size={8} className={`transition-transform duration-200 ${openMenu === 'quoc-gia' ? 'rotate-180' : ''}`} />
                                     <span className={underlineClass(isQuocGiaActive)} />
                                 </button>
-                                <div ref={el => { menuPanelRefs.current['quoc-gia'] = el; }} className={`${menuPanelClass('quoc-gia')} w-64 max-w-[calc(100vw-2rem)] overflow-hidden py-2`} onMouseEnter={clearMenuTimers} onMouseLeave={scheduleCloseMenu}>
+                                <div ref={el => { menuPanelRefs.current['quoc-gia'] = el; }} className={`${menuPanelClass('quoc-gia')} w-64 max-w-[calc(100vw-2rem)] overflow-hidden py-2`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') clearMenuTimers(); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }}>
                                     {menuError ? (
                                         <div className="py-6 text-center">
                                             <p className="text-sm text-gray-400 mb-3">Không tải được danh sách quốc gia.</p>
-                                            <button onClick={loadMenuData} className="px-4 py-2 rounded-lg bg-red-600/70 text-white text-xs font-bold hover:bg-red-600/80 transition">Bấm để thử lại</button>
+                                            <button type="button" onClick={loadMenuData} className="px-4 py-2 rounded-lg bg-red-600/70 text-white text-xs font-bold hover:bg-red-600/80 transition">Bấm để thử lại</button>
                                         </div>
                                     ) : menuLoading ? (
                                         <div className="py-6 flex items-center justify-center gap-2 text-sm text-gray-500"><FaSpinner className="animate-spin text-red-500" /> Đang tải...</div>
                                     ) : (
                                         <>
                                             <div className="max-h-[420px] overflow-y-auto custom-scrollbar">
-                                                {visibleCountries.map((item) => (<Link key={item._id} to={`/quoc-gia/${item.slug}`} className={dropdownItemClass(location.pathname === `/quoc-gia/${item.slug}`)}>{item.name}{item.slug === 'au-my' && (<span className="text-[10px] text-gray-500 ml-1">· Khu vực</span>)}</Link>))}
+                                                {visibleCountries.map((item) => (<Link key={item._id} to={`/quoc-gia/${item.slug}`} onClick={() => { openSourceRef.current = null; setOpenMenu(null); }} className={dropdownItemClass(location.pathname === `/quoc-gia/${item.slug}`)}>{item.name}{item.slug === 'au-my' && (<span className="text-[10px] text-gray-500 ml-1">· Khu vực</span>)}</Link>))}
                                             </div>
                                             <div className="border-t border-white/10 mt-1 pt-1">
-                                                <Link to="/danh-sach/phim-moi" className="block px-4 py-2.5 text-sm font-bold text-red-500 hover:text-red-400 hover:bg-white/10 transition text-center">Xem tất cả phim →</Link>
+                                                <Link to="/danh-sach/phim-moi" onClick={() => { openSourceRef.current = null; setOpenMenu(null); }} className="block px-4 py-2.5 text-sm font-bold text-red-500 hover:text-red-400 hover:bg-white/10 transition text-center">Xem tất cả phim →</Link>
                                             </div>
                                         </>
                                     )}
@@ -437,11 +468,11 @@ const Header = () => {
                         </div>
                         <NotificationBell user={user} />
                         {user ? (
-                            <div className="relative cursor-pointer py-2" ref={userMenuRef} onMouseEnter={() => scheduleOpenMenu('user')} onMouseLeave={scheduleCloseMenu} onKeyDown={handleMenuKeyDown}>
-                                <button onClick={openUserMenu} aria-expanded={openMenu === 'user'} aria-haspopup="true" className="flex items-center gap-2">
+                            <div className="relative cursor-pointer py-2" ref={userMenuRef} onPointerEnter={(e) => { lastPointerTypeRef.current = e.pointerType; if (e.pointerType === 'mouse') scheduleOpenMenu('user'); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }} onKeyDown={handleMenuKeyDown}>
+                                <button type="button" onClick={openUserMenu} aria-expanded={openMenu === 'user'} aria-haspopup="true" className="flex items-center gap-2">
                                     <UserAvatar user={user} className="w-9 h-9 border border-white/10 hover:border-red-500 transition-colors" />
                                 </button>
-                                <div ref={el => { menuPanelRefs.current['user'] = el; }} className={`absolute top-full right-0 pt-2 w-64 z-50 transition-all duration-200 ${openMenu === 'user' ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2'}`} onMouseEnter={clearMenuTimers} onMouseLeave={scheduleCloseMenu}>
+                                <div ref={el => { menuPanelRefs.current['user'] = el; }} className={`absolute top-full right-0 pt-2 w-64 z-50 transition-all duration-200 ${openMenu === 'user' ? 'opacity-100 visible translate-y-0 pointer-events-auto' : 'opacity-0 invisible translate-y-2 pointer-events-none'}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') clearMenuTimers(); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleCloseMenu(); }}>
                                     <div className={`${dropdownPanelBg} overflow-hidden`}>
                                         <div className="p-3.5 flex gap-2.5 items-center border-b border-white/10">
                                             <UserAvatar user={user} className="w-9 h-9 border border-white/10 shrink-0" />
@@ -503,9 +534,9 @@ const Header = () => {
                     <Link to="/" className="flex items-center gap-3 py-3 px-4 rounded-lg bg-white/5 text-white font-bold border-l-4 border-red-600"><span className="w-5"><FaFilm/></span> Trang Chủ</Link>
                     <Link to="/dien-dan" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-3 py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><span className="w-5"><FaComments className="text-amber-400"/></span> Diễn Đàn Đánh Giá</Link>
                     <Link to="/watch-party" className="flex items-center gap-3 py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><span className="w-5"><FaFilm className="text-purple-500"/></span> Rạp Phim Online</Link>
-                    <div className="py-2"><button onClick={() => toggleMobileSubmenu('danh-sach')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaList/></span> Danh Sách</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'danh-sach' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'danh-sach' ? 'max-h-[500px]' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{LIST_ITEMS.map(item => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block">{item.name}</Link>))}</div></div></div>
-                    <div className="py-2"><button onClick={() => toggleMobileSubmenu('the-loai')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaLayerGroup/></span> Thể Loại</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'the-loai' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'the-loai' ? 'max-h-[60vh] overflow-y-auto custom-scrollbar' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{visibleGenres.map(item => (<Link key={item._id} to={`/the-loai/${item.slug}`} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block truncate">{item.name}</Link>))}</div></div></div>
-                    <div className="py-2"><button onClick={() => toggleMobileSubmenu('quoc-gia')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaGlobeAsia/></span> Quốc Gia</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'quoc-gia' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'quoc-gia' ? 'max-h-[60vh] overflow-y-auto custom-scrollbar' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{visibleCountries.map(item => (<Link key={item._id} to={`/quoc-gia/${item.slug}`} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block truncate">{item.name}</Link>))}</div></div></div>
+                    <div className="py-2"><button type="button" onClick={() => toggleMobileSubmenu('danh-sach')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaList/></span> Danh Sách</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'danh-sach' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'danh-sach' ? 'max-h-[500px]' : 'max-h-0'}`}><div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{LIST_ITEMS.map(item => (<Link key={item.slug} to={`/danh-sach/${item.slug}`} onClick={() => setMobileMenuOpen(false)} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block">{item.name}</Link>))}</div></div></div>
+                    <div className="py-2"><button type="button" onClick={() => toggleMobileSubmenu('the-loai')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaLayerGroup/></span> Thể Loại</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'the-loai' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'the-loai' ? 'max-h-[60vh] overflow-y-auto custom-scrollbar' : 'max-h-0'}`}>{menuError ? (<div className="m-2 p-3 text-center bg-black/20 rounded-lg"><p className="text-xs text-gray-400 mb-2">Không tải được thể loại.</p><button type="button" onClick={loadMenuData} className="px-3 py-1.5 rounded bg-red-600/80 text-white text-xs font-bold">Thử lại</button></div>) : menuLoading ? (<div className="m-2 p-3 flex justify-center gap-2 text-xs text-gray-400"><FaSpinner className="animate-spin text-red-500"/> Đang tải...</div>) : (<div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{visibleGenres.map(item => (<Link key={item._id} to={`/the-loai/${item.slug}`} onClick={() => setMobileMenuOpen(false)} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block truncate">{item.name}</Link>))}</div>)}</div></div>
+                    <div className="py-2"><button type="button" onClick={() => toggleMobileSubmenu('quoc-gia')} className="w-full flex justify-between items-center py-3 px-4 rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition font-medium"><div className="flex items-center gap-3"><span className="w-5"><FaGlobeAsia/></span> Quốc Gia</div><FaChevronDown className={`text-xs transition-transform ${activeMobileSubmenu === 'quoc-gia' ? 'rotate-180' : ''}`}/></button><div className={`overflow-hidden transition-all duration-300 ${activeMobileSubmenu === 'quoc-gia' ? 'max-h-[60vh] overflow-y-auto custom-scrollbar' : 'max-h-0'}`}>{menuError ? (<div className="m-2 p-3 text-center bg-black/20 rounded-lg"><p className="text-xs text-gray-400 mb-2">Không tải được quốc gia.</p><button type="button" onClick={loadMenuData} className="px-3 py-1.5 rounded bg-red-600/80 text-white text-xs font-bold">Thử lại</button></div>) : menuLoading ? (<div className="m-2 p-3 flex justify-center gap-2 text-xs text-gray-400"><FaSpinner className="animate-spin text-red-500"/> Đang tải...</div>) : (<div className="bg-black/20 rounded-lg m-2 p-2 grid grid-cols-2 gap-2">{visibleCountries.map(item => (<Link key={item._id} to={`/quoc-gia/${item.slug}`} onClick={() => setMobileMenuOpen(false)} className="text-xs text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded block truncate">{item.name}</Link>))}</div>)}</div></div>
                     {!user && (
                         <div className="pt-4 mt-2 border-t border-white/10">
                             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Phổ biến</p>
