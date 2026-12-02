@@ -2504,6 +2504,80 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
       document.documentElement.classList.add('bc-embed');
     } catch (e) {}
   }
+  // Hybrid Smart Relay: ưu tiên tải trực tiếp segment để tiết kiệm quota Cloudflare Function;
+  // nếu phát hiện segment lạnh (CF MISS từ B2 < 18 Mbps hoặc kéo lâu > 4.5s), tự bật relay qua
+  // /cdn-stream (không kèm Origin -> hưởng sẵn CF HIT ~50 Mbps trên edge) cho các đoạn tiếp theo.
+  const bcHybridState = {
+    disabled: typeof window === 'undefined' || window.location.protocol !== 'https:',
+    active: false,
+    slowStreak: 0,
+  };
+  const bcResetHybridForNewEpisode = () => {
+    bcHybridState.active = false;
+    bcHybridState.slowStreak = 0;
+  };
+  try {
+    playerInstance.on('playlistItem', bcResetHybridForNewEpisode);
+  } catch (e) {}
+
+  const bcHybridXhrSetup = function (xhr, url) {
+    if (bcHybridState.disabled || !url || typeof url !== 'string') return;
+    if (!/^https:\/\/[^/]*\.(?:streamvsmov|vsmov)\.com\//i.test(url)) return;
+    if (/\.(?:m3u8|vtt)(?:\?|$)/i.test(url)) return;
+
+    const useRelay = bcHybridState.active;
+    if (useRelay) {
+      xhr.open('GET', '/cdn-stream?url=' + encodeURIComponent(url), true);
+    }
+
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let evaluated = false;
+
+    const onProgressCheck = function () {
+      if (useRelay || evaluated || bcHybridState.active) return;
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+      if (elapsed > 4500) {
+        bcHybridState.active = true;
+        evaluated = true;
+      }
+    };
+
+    const onLoadEnd = function () {
+      xhr.removeEventListener('progress', onProgressCheck);
+      xhr.removeEventListener('loadend', onLoadEnd);
+
+      if (useRelay) {
+        const ct = (xhr.getResponseHeader && xhr.getResponseHeader('content-type')) || '';
+        if (
+          xhr.status === 404 ||
+          xhr.status >= 429 ||
+          xhr.status === 0 ||
+          ct.toLowerCase().includes('text/html')
+        ) {
+          bcHybridState.disabled = true;
+          bcHybridState.active = false;
+        }
+        return;
+      }
+
+      if (evaluated || bcHybridState.active) return;
+      if (xhr.status !== 200 && xhr.status !== 206) return;
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+      const bytes =
+        (xhr.response && xhr.response.byteLength) ||
+        Number((xhr.getResponseHeader && xhr.getResponseHeader('content-length')) || 0);
+      if (bytes >= 350000 && elapsed >= 1500) {
+        const mbps = (bytes * 8) / (elapsed / 1000) / 1e6;
+        if (mbps < 18) {
+          bcHybridState.active = true;
+        }
+      }
+    };
+
+    xhr.addEventListener('progress', onProgressCheck);
+    xhr.addEventListener('loadend', onLoadEnd);
+  };
+
   // Embed: streamc-style 100%x100%, không aspectratio, không fill-zoom.
   // Ẩn #player_top (gradient tối đè giữa phim trên mobile).
   const setupOpts = {
@@ -2540,7 +2614,8 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
 			fragLoadingMaxRetry: 6,
 			fragLoadingRetryDelay: 1000,
 			manifestLoadingTimeOut: 15000,
-			levelLoadingTimeOut: 15000
+			levelLoadingTimeOut: 15000,
+			xhrSetup: bcHybridXhrSetup
 		},
 		volume: 100,
 		mute: false,
