@@ -9,7 +9,10 @@ const socket = io(API_URL, {
     transports: ["websocket"], // Bắt buộc dùng WebSocket để tối ưu tốc độ
     autoConnect: false,        // Chỉ kết nối khi vào phòng xem chung
     reconnectionAttempts: 5,   // Thử lại 5 lần nếu mất mạng
-    timeout: 10000             // Timeout kết nối
+    timeout: 10000,            // Timeout kết nối
+    auth: (cb) => {
+        cb({ token: localStorage.getItem('token') || '' });
+    }
 });
 
 export default socket;

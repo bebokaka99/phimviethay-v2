@@ -1335,7 +1335,7 @@ const WatchMovie = () => {
                                         className="w-full h-full border-0 aspect-video"
                                         allowFullScreen
                                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                        sandbox="allow-scripts allow-same-origin allow-fullscreen allow-autoplay"
+                                        sandbox="allow-scripts allow-same-origin"
                                     />
                                 ) : currentEpisode.link_embed ? (
                                     <>

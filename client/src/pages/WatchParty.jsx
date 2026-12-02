@@ -305,7 +305,12 @@ const WatchParty = () => {
         if (!roomId) return undefined;
         socket.connect();
 
-        socket.emit('join_room', { roomId, userId: currentUser.id, userInfo: currentUser });
+        let hostSecret;
+        try {
+            hostSecret = sessionStorage.getItem(`wp_host_secret_${roomId}`) || undefined;
+        } catch { /* ignore */ }
+
+        socket.emit('join_room', { roomId, userId: currentUser.id, userInfo: currentUser, hostSecret });
 
         const onErrorJoin = (msg) => {
             setJoinError(msg || 'Phòng không tồn tại hoặc đã giải tán!');
@@ -344,6 +349,7 @@ const WatchParty = () => {
         };
 
         const onRoomDestroyed = (reason) => {
+            try { sessionStorage.removeItem(`wp_host_secret_${roomId}`); } catch { /* ignore */ }
             setJoinError(reason || 'Phòng đã giải tán.');
         };
 
@@ -655,7 +661,12 @@ const WatchParty = () => {
 
     const confirmEndRoom = () => {
         setConfirmEndOpen(false);
-        socket.emit('end_room', { roomId, userId: currentUser.id });
+        let hostSecret;
+        try {
+            hostSecret = sessionStorage.getItem(`wp_host_secret_${roomId}`) || undefined;
+            sessionStorage.removeItem(`wp_host_secret_${roomId}`);
+        } catch { /* ignore */ }
+        socket.emit('end_room', { roomId, userId: currentUser.id, hostSecret });
         navigate('/watch-party');
     };
 

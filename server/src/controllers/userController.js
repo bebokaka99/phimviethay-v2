@@ -4,6 +4,22 @@ const History = require('../models/History');
 const bcrypt = require('bcryptjs');
 const db = require('../config/database');
 const { validateTheme } = require('../utils/themeValidation');
+const { AVATAR_FRAMES, calculateLevel } = require('../utils/levelUtils');
+
+const isSafeMediaUrl = (val) => {
+    if (val === null || val === '') return true;
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (!trimmed) return true;
+    if (trimmed.length > 1000) return false;
+    if (/^\/[^/]/.test(trimmed)) return true;
+    try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+};
 
 // --- FAVORITES ---
 exports.getFavorites = async (req, res) => {
@@ -40,15 +56,44 @@ exports.checkFavorite = async (req, res) => {
 // --- PROFILE ---
 exports.updateProfile = async (req, res) => {
     try {
-        const { fullname, password, currentPassword, avatar, banner_url, is_public, current_frame, exp } = req.body;
+        const { fullname, password, currentPassword, avatar, banner_url, is_public, current_frame } = req.body;
         const updateData = {};
-        
-        if (fullname !== undefined) updateData.fullname = fullname;
-        if (avatar !== undefined) updateData.avatar = avatar;
-        if (banner_url !== undefined) updateData.banner_url = banner_url;
+
+        if (fullname !== undefined) {
+            const cleanName = String(fullname).trim();
+            if (cleanName.length > 60) {
+                return res.status(400).json({ message: 'Tên hiển thị tối đa 60 ký tự.' });
+            }
+            updateData.fullname = cleanName;
+        }
+        if (avatar !== undefined) {
+            if (!isSafeMediaUrl(avatar)) {
+                return res.status(400).json({ message: 'URL ảnh đại diện không hợp lệ (chỉ hỗ trợ http/https).' });
+            }
+            updateData.avatar = typeof avatar === 'string' ? avatar.trim() : avatar;
+        }
+        if (banner_url !== undefined) {
+            if (!isSafeMediaUrl(banner_url)) {
+                return res.status(400).json({ message: 'URL ảnh bìa không hợp lệ (chỉ hỗ trợ http/https).' });
+            }
+            updateData.banner_url = typeof banner_url === 'string' ? banner_url.trim() : banner_url;
+        }
         if (is_public !== undefined) updateData.is_public = is_public ? 1 : 0;
-        if (current_frame !== undefined) updateData.current_frame = current_frame;
-        if (exp !== undefined) updateData.exp = Number(exp) || 0;
+        if (current_frame !== undefined) {
+            const frameId = String(current_frame || 'default').trim();
+            const frame = AVATAR_FRAMES.find((f) => f.id === frameId);
+            if (!frame) {
+                return res.status(400).json({ message: 'Khung avatar không hợp lệ.' });
+            }
+            const [[userLevelRow]] = await db.execute('SELECT exp FROM users WHERE id = ?', [req.user.id]);
+            const currentLevel = calculateLevel(userLevelRow?.exp || 0).level;
+            if (currentLevel < frame.minLevel) {
+                return res.status(403).json({
+                    message: `Bạn cần đạt Cấp ${frame.minLevel} để mở khóa khung "${frame.name}".`
+                });
+            }
+            updateData.current_frame = frame.id;
+        }
         
         if (password) {
             const [userRows] = await db.execute('SELECT password FROM users WHERE id = ?', [req.user.id]);

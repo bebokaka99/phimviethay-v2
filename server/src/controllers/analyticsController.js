@@ -4,7 +4,7 @@ const db = require('../config/database');
 exports.submitLog = async (req, res) => {
     try {
         const { movie_slug, episode_slug, action_type, timestamp } = req.body;
-        const ip_address = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+        const ip_address = req.ip || req.socket.remoteAddress || '';
 
         if (!movie_slug || !episode_slug || !action_type || timestamp === undefined) {
             return res.status(400).json({ message: 'Thiếu thông tin' });

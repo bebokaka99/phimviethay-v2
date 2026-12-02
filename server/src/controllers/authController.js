@@ -13,6 +13,22 @@ exports.register = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin!' });
         }
 
+        const cleanUsername = String(username).trim();
+        const cleanEmail = String(email).trim().toLowerCase();
+        const cleanFullname = fullname !== undefined && fullname !== null ? String(fullname).trim() : cleanUsername;
+
+        if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(cleanUsername)) {
+            return res.status(400).json({
+                message: 'Tên đăng nhập phải từ 3–30 ký tự, chỉ gồm chữ cái, số và dấu _ . -'
+            });
+        }
+        if (cleanEmail.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+            return res.status(400).json({ message: 'Địa chỉ email không hợp lệ!' });
+        }
+        if (cleanFullname.length > 60) {
+            return res.status(400).json({ message: 'Họ tên tối đa 60 ký tự!' });
+        }
+
         const cleanPass = String(password);
         const hasLower = /[a-z]/.test(cleanPass);
         const hasUpper = /[A-Z]/.test(cleanPass);
@@ -24,17 +40,17 @@ exports.register = async (req, res) => {
             });
         }
 
-        const existingUser = await User.checkExist(username, email);
+        const existingUser = await User.checkExist(cleanUsername, cleanEmail);
         if (existingUser) {
             return res.status(400).json({ message: 'Email hoặc Username đã tồn tại!' });
         }
 
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
+        const hashedPassword = await bcrypt.hash(cleanPass, salt);
 
         // Đăng ký thường (local). Cột auth_type đã bỏ khỏi schema 001
         // (Google auth tạm loại bỏ 23/11/2026) nên không ghi nữa.
-        await User.create(username, email, hashedPassword, fullname);
+        await User.create(cleanUsername, cleanEmail, hashedPassword, cleanFullname || cleanUsername);
 
         res.status(201).json({ message: 'Đăng ký thành công!' });
     } catch (error) {
@@ -46,7 +62,11 @@ exports.register = async (req, res) => {
 // ĐĂNG NHẬP
 exports.login = async (req, res) => {
     try {
-        const { email, password, rememberMe } = req.body; 
+        const { email, password, rememberMe } = req.body;
+
+        if (!email || !password || typeof password !== 'string') {
+            return res.status(400).json({ message: 'Vui lòng nhập đầy đủ email/tên đăng nhập và mật khẩu!' });
+        }
 
         // 1. Tìm user
         const user = await User.findByCredentials(email);

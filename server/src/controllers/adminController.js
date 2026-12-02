@@ -4,6 +4,7 @@ const Comment = require('../models/Comment');
 const Review = require('../models/Review');
 const Notification = require('../models/Notification');
 const { awardExpAndNotify, calculateLevel } = require('../utils/levelUtils');
+const { invalidateAuthCache } = require('../middlewares/authMiddleware');
 
 function formatDateKey(d) {
     const dt = new Date(d);
@@ -157,6 +158,7 @@ exports.deleteUser = async (req, res) => {
         }
 
         await User.delete(id);
+        invalidateAuthCache(id);
         res.json({ message: 'Đã xóa người dùng' });
     } catch (error) {
         console.error(error);
@@ -176,6 +178,10 @@ exports.updateUserRole = async (req, res) => {
             return res.status(403).json({ message: 'Chỉ Super Admin mới được phân quyền!' });
         }
 
+        if (!['user', 'admin'].includes(role)) {
+            return res.status(400).json({ message: 'Vai trò không hợp lệ (chỉ hỗ trợ user hoặc admin).' });
+        }
+
         // Không được phép tự hạ quyền chính mình (tránh mất quyền quản trị)
         if (parseInt(id) === requester.id) {
             return res.status(400).json({ message: 'Không thể tự thay đổi quyền của chính mình!' });
@@ -183,6 +189,7 @@ exports.updateUserRole = async (req, res) => {
 
         // Cập nhật Database
         await db.query('UPDATE users SET role = ? WHERE id = ?', [role, id]);
+        invalidateAuthCache(id);
         res.json({ message: `Đã cập nhật vai trò thành ${role.toUpperCase()}` });
 
     } catch (error) {
@@ -239,6 +246,7 @@ exports.banUser = async (req, res) => {
 
         // 3. Cập nhật Database
         await db.query('UPDATE users SET banned_until = ? WHERE id = ?', [bannedUntil, id]);
+        invalidateAuthCache(id);
 
         res.json({ message });
 
@@ -316,7 +324,7 @@ exports.getAdminReviews = async (req, res) => {
         }
         const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-        const [rows] = await db.execute(
+        const [rows] = await db.query(
             `
             SELECT
                 r.*,
@@ -326,9 +334,9 @@ exports.getAdminReviews = async (req, res) => {
             JOIN users u ON u.id = r.user_id
             ${whereClause}
             ORDER BY r.created_at DESC
-            LIMIT ${limit} OFFSET ${offset}
+            LIMIT ? OFFSET ?
             `,
-            params
+            [...params, limit, offset]
         );
 
         const [[countRow]] = await db.execute(

@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { FaUser, FaLock, FaExclamationTriangle } from 'react-icons/fa';
-import { login, getCurrentUser, getMe } from '../services/authService';
+import { login, getCurrentUser, getMe, exchangeGoogleCode } from '../services/authService';
 import AuthLayout, { FloatingField, GoogleAuthButton } from '../components/auth/AuthLayout';
 
 const REMEMBER_LOGIN_KEY = 'pvh_remember_login';
+const oauthExchangePromises = new Map();
 
 const getSavedIdentifier = () => {
     try {
@@ -53,8 +54,7 @@ const Login = () => {
     }, [navigate]);
 
     useEffect(() => {
-        const token = searchParams.get('token');
-        const refreshToken = searchParams.get('refreshToken');
+        const oauthCode = searchParams.get('code');
         const googleError = searchParams.get('error');
         const banUntil = searchParams.get('until');
         const expired = searchParams.get('expired');
@@ -79,23 +79,39 @@ const Login = () => {
             window.history.replaceState({}, '', '/login');
         }
 
-        const handleSuccess = async () => {
-            if (!token) return;
-            localStorage.setItem('token', token);
-            if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
+        if (!oauthCode) return;
 
-            const me = await getMe();
-            if (!me) {
+        let cancelled = false;
+        const handleOAuthSuccess = async () => {
+            try {
+                if (!oauthExchangePromises.has(oauthCode)) {
+                    oauthExchangePromises.set(oauthCode, exchangeGoogleCode(oauthCode));
+                }
+                const data = await oauthExchangePromises.get(oauthCode);
+                if (cancelled) return;
+
+                if (!data?.token) {
+                    throw new Error('Missing access token');
+                }
+                localStorage.setItem('token', data.token);
+                if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
+
+                const me = await getMe();
+                if (!me) {
+                    throw new Error('Failed to load profile');
+                }
+                window.dispatchEvent(new Event('phimviethay:auth-changed'));
+                window.location.href = '/';
+            } catch {
+                if (cancelled) return;
                 localStorage.removeItem('token');
                 localStorage.removeItem('refreshToken');
-                setError('Không thể xác thực phiên đăng nhập Google. Vui lòng thử lại.');
+                setError('Không thể xác thực phiên đăng nhập Google hoặc mã đã hết hạn. Vui lòng thử lại.');
                 window.history.replaceState({}, '', '/login');
-                return;
             }
-            window.dispatchEvent(new Event('phimviethay:auth-changed'));
-            window.location.href = '/';
         };
-        handleSuccess();
+        handleOAuthSuccess();
+        return () => { cancelled = true; };
     }, [searchParams, navigate, prefilledUsername]);
 
     const handleSubmit = async (e) => {

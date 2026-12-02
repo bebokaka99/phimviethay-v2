@@ -358,15 +358,28 @@ const WatchPartyPlayer = ({
         };
     }, [option.url, isGuest]);
 
-    // Panel Events
+    // Panel Events (dựng DOM an toàn bằng createElement + textContent, tránh XSS)
     useEffect(() => {
         const art = playerRef.current;
         if (!art) return;
         const container = art.layers['episode-panel']?.querySelector('#episode-content');
         if (!container) return;
-        container.innerHTML = `<div class="grid grid-cols-4 gap-1.5">${episodes.map((ep) => `<div class="p-2 rounded font-bold text-[10px] text-center cursor-pointer border transition-all ${ep.slug === currentEp?.slug ? 'bg-red-600 border-red-600 text-white shadow-md' : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'}" data-slug="${ep.slug}">${ep.name}</div>`).join('')}</div>`;
-        Array.from(container.querySelectorAll('[data-slug]')).forEach((item) => {
-            item.onclick = (e) => {
+
+        container.replaceChildren();
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-4 gap-1.5';
+
+        episodes.forEach((ep) => {
+            const isActive = ep.slug === currentEp?.slug;
+            const btn = document.createElement('div');
+            btn.className = `p-2 rounded font-bold text-[10px] text-center cursor-pointer border transition-all ${
+                isActive
+                    ? 'bg-red-600 border-red-600 text-white shadow-md'
+                    : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'
+            }`;
+            btn.dataset.slug = ep.slug || '';
+            btn.textContent = ep.name || '';
+            btn.onclick = (e) => {
                 e.stopPropagation();
                 if (isGuestRef.current) {
                     art.notice.show = 'Chỉ chủ phòng mới được đổi tập!';
@@ -375,10 +388,13 @@ const WatchPartyPlayer = ({
                 const p = art.layers['episode-panel'];
                 p.querySelector('.art-panel-drawer').style.right = '-100%';
                 setTimeout(() => { p.style.display = 'none'; }, 300);
-                const nextEp = episodesRef.current.find((epItem) => epItem.slug === item.getAttribute('data-slug'));
+                const nextEp = episodesRef.current.find((epItem) => epItem.slug === btn.dataset.slug);
                 if (nextEp && onEpChangeRef.current) onEpChangeRef.current(nextEp);
             };
+            grid.appendChild(btn);
         });
+
+        container.appendChild(grid);
     }, [episodes, currentServerIndex, currentEp, isGuest]);
 
     // Check drift time every second for Guest

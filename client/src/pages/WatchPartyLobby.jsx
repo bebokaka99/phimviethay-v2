@@ -40,7 +40,12 @@ const WatchPartyLobby = () => {
 
         const onListRooms = (data) => setRooms(Array.isArray(data) ? data : []);
         const onUpdateList = () => socket.emit('get_rooms');
-        const onRoomCreated = ({ roomId }) => {
+        const onRoomCreated = ({ roomId, hostSecret }) => {
+            if (roomId && hostSecret) {
+                try {
+                    sessionStorage.setItem(`wp_host_secret_${roomId}`, hostSecret);
+                } catch { /* ignore storage quota errors */ }
+            }
             setIsCreating(false);
             navigate(`/watch-party/${roomId}`);
         };

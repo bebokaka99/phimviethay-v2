@@ -1,7 +1,51 @@
+const crypto = require('crypto');
+
 const activeRooms = {};
 
 const ALLOWED_REACTIONS = new Set(['❤️', '😂', '😱', '🔥', '😭', '👏']);
 const MAX_RECENT_MESSAGES = 30;
+const GUEST_ID_RE = /^guest_[a-zA-Z0-9_-]{1,32}$/;
+
+const safeSecretEquals = (a, b) => {
+    if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) {
+        return false;
+    }
+    return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+};
+
+const isSafeAvatarUrl = (url) => {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    return /^\/[^/]/.test(trimmed) || /^https?:\/\//i.test(trimmed);
+};
+
+// Danh tính thật từ JWT nếu đã đăng nhập; nếu khách chỉ chấp nhận prefix guest_*
+const resolveActorUserId = (socket, claimedUserId) => {
+    if (socket.authUser?.id) {
+        return String(socket.authUser.id);
+    }
+    const raw = typeof claimedUserId === 'string' ? claimedUserId.trim() : '';
+    if (GUEST_ID_RE.test(raw)) {
+        return raw;
+    }
+    return `guest_anon_${socket.id.slice(0, 10)}`;
+};
+
+const isRoomOwner = (socket, room, hostSecret, actorId) => {
+    if (!room) return false;
+    if (room.ownerAuthId !== null && room.ownerAuthId !== undefined) {
+        if (socket.authUser && Number(socket.authUser.id) === Number(room.ownerAuthId)) {
+            return true;
+        }
+        return false;
+    }
+    return Boolean(
+        actorId &&
+        room.ownerId &&
+        String(room.ownerId) === String(actorId) &&
+        safeSecretEquals(hostSecret, room.hostSecret)
+    );
+};
 
 const watchPartyHandler = (io, socket) => {
     // 1. GET ROOMS
@@ -19,28 +63,34 @@ const watchPartyHandler = (io, socket) => {
     });
 
     // 2. CREATE ROOM
-    socket.on('create_room', ({ roomId, roomName, isPublic, userId }) => {
-        if (!roomId) return;
+    socket.on('create_room', ({ roomId, roomName, isPublic, userId, hostSecret } = {}) => {
+        if (!roomId || typeof roomId !== 'string' || !/^[a-zA-Z0-9_-]{2,32}$/.test(roomId)) return;
         const cleanName = String(roomName || `Phòng ${roomId}`).trim().slice(0, 60) || `Phòng ${roomId}`;
+        const actorId = resolveActorUserId(socket, userId);
 
-        // Hủy timer xóa nếu host tạo/vào lại đúng phòng (F5 nhanh)
+        // Hủy timer xóa nếu chính chủ phòng tạo/vào lại đúng phòng (F5 nhanh)
         if (activeRooms[roomId]) {
             const existing = activeRooms[roomId];
+            if (!isRoomOwner(socket, existing, hostSecret, actorId)) {
+                socket.emit('error_join', 'Mã phòng này đã tồn tại!');
+                return;
+            }
             if (existing.deleteTimer) {
                 clearTimeout(existing.deleteTimer);
                 existing.deleteTimer = null;
             }
-            if (String(existing.ownerId) === String(userId)) {
-                existing.hostSocketId = socket.id;
-            }
+            existing.hostSocketId = socket.id;
             socket.join(roomId);
-            socket.emit('room_created', { roomId });
+            socket.emit('room_created', { roomId, hostSecret: existing.hostSecret });
             return;
         }
 
+        const generatedSecret = crypto.randomBytes(16).toString('hex');
         activeRooms[roomId] = {
             roomName: cleanName,
-            ownerId: userId,
+            ownerId: actorId,
+            ownerAuthId: socket.authUser ? Number(socket.authUser.id) : null,
+            hostSecret: generatedSecret,
             hostSocketId: socket.id,
             isPublic: Boolean(isPublic),
             movie: null,
@@ -53,20 +103,21 @@ const watchPartyHandler = (io, socket) => {
         };
 
         socket.join(roomId);
-        socket.emit('room_created', { roomId });
+        socket.emit('room_created', { roomId, hostSecret: generatedSecret });
         if (isPublic) io.emit('update_room_list');
     });
 
     // 3. JOIN ROOM
-    socket.on('join_room', ({ roomId, userId, userInfo }) => {
+    socket.on('join_room', ({ roomId, userId, userInfo, hostSecret } = {}) => {
         const room = activeRooms[roomId];
         if (!room) {
             socket.emit('error_join', 'Phòng không tồn tại hoặc đã giải tán!');
             return;
         }
 
+        const actorId = resolveActorUserId(socket, userId);
         let isHost = false;
-        if (room.ownerId && String(room.ownerId) === String(userId)) {
+        if (isRoomOwner(socket, room, hostSecret, actorId)) {
             isHost = true;
             room.hostSocketId = socket.id;
             if (room.deleteTimer) {
@@ -78,13 +129,13 @@ const watchPartyHandler = (io, socket) => {
         socket.join(roomId);
 
         const safeUser = {
-            id: userInfo?.id || userId,
-            name: userInfo?.name || 'Thành viên',
-            username: userInfo?.username || null,
-            avatar: userInfo?.avatar || null,
+            id: actorId,
+            name: String(userInfo?.name || 'Thành viên').trim().slice(0, 40) || 'Thành viên',
+            username: socket.authUser && userInfo?.username ? String(userInfo.username).slice(0, 40) : null,
+            avatar: isSafeAvatarUrl(userInfo?.avatar) ? String(userInfo.avatar).trim() : null,
             exp: Number(userInfo?.exp || 0),
-            current_frame: userInfo?.current_frame || 'default',
-            role: userInfo?.role || 'user',
+            current_frame: String(userInfo?.current_frame || 'default').slice(0, 32),
+            role: socket.authUser?.role || 'user',
             isHost,
         };
 
@@ -189,11 +240,14 @@ const watchPartyHandler = (io, socket) => {
         const cleanText = String(data.text).trim().slice(0, 500);
         if (!cleanText) return;
 
+        const senderViewer = room.viewers.find((v) => v.socketId === socket.id);
+        if (!senderViewer) return;
+
         const safeMsg = {
             id: data.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             roomId: data.roomId,
             text: cleanText,
-            user: data.user,
+            user: senderViewer.user,
             createdAt: Date.now(),
         };
 
@@ -205,7 +259,7 @@ const watchPartyHandler = (io, socket) => {
         socket.to(data.roomId).emit('receive_message', safeMsg);
     });
 
-    socket.on('delete_message', ({ roomId, messageId }) => {
+    socket.on('delete_message', ({ roomId, messageId } = {}) => {
         const room = activeRooms[roomId];
         if (room && room.hostSocketId === socket.id) {
             room.recentMessages = room.recentMessages.filter((m) => m.id !== messageId);
@@ -214,21 +268,29 @@ const watchPartyHandler = (io, socket) => {
     });
 
     // 6. QUICK REACTIONS (THẢ CẢM XÚC NHANH)
-    socket.on('send_reaction', ({ roomId, emoji, userName, senderId, id }) => {
+    socket.on('send_reaction', ({ roomId, emoji, id } = {}) => {
         const room = activeRooms[roomId];
         if (!room || !ALLOWED_REACTIONS.has(emoji)) return;
+        const senderViewer = room.viewers.find((v) => v.socketId === socket.id);
+        if (!senderViewer) return;
         io.in(roomId).emit('receive_reaction', {
             id: id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             emoji,
-            userName: String(userName || 'Thành viên').slice(0, 40),
-            senderId: senderId || null,
+            userName: senderViewer.user.name,
+            senderId: senderViewer.user.id,
         });
     });
 
     // 7. END ROOM
-    socket.on('end_room', ({ roomId, userId }) => {
+    socket.on('end_room', ({ roomId, userId, hostSecret } = {}) => {
         const room = activeRooms[roomId];
-        if (room && String(room.ownerId) === String(userId)) {
+        if (!room) return;
+        const actorId = resolveActorUserId(socket, userId);
+        const authorized =
+            room.hostSocketId === socket.id ||
+            isRoomOwner(socket, room, hostSecret, actorId);
+
+        if (authorized) {
             io.in(roomId).emit('room_destroyed', 'Chủ phòng đã giải tán phòng.');
             if (room.deleteTimer) clearTimeout(room.deleteTimer);
             delete activeRooms[roomId];

@@ -1,15 +1,54 @@
 const express = require('express');
+const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const passport = require('passport');
 const jwt = require('jsonwebtoken');
-const verifyToken = require('../middlewares/authMiddleware'); 
+const verifyToken = require('../middlewares/authMiddleware');
+
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Bạn thao tác quá nhiều lần. Vui lòng thử lại sau 15 phút.' }
+});
+
+// Single-use short-lived OAuth exchange codes (never expose JWTs in callback URLs)
+const OAUTH_CODE_TTL_MS = 60 * 1000;
+const oauthCodes = new Map();
+const issueOAuthCode = (payload) => {
+    const now = Date.now();
+    if (oauthCodes.size > 100) {
+        for (const [k, v] of oauthCodes.entries()) {
+            if (v.expiresAt <= now) oauthCodes.delete(k);
+        }
+    }
+    const code = crypto.randomBytes(24).toString('hex');
+    oauthCodes.set(code, { ...payload, expiresAt: now + OAUTH_CODE_TTL_MS });
+    return code;
+};
 
 // POST /api/auth/register
-router.post('/register', authController.register);
+router.post('/register', authLimiter, authController.register);
 
 // POST /api/auth/login
-router.post('/login', authController.login);
+router.post('/login', authLimiter, authController.login);
+
+// POST /api/auth/google/exchange
+router.post('/google/exchange', authLimiter, (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!code) {
+        return res.status(400).json({ message: 'Thiếu mã xác thực Google.' });
+    }
+    const entry = oauthCodes.get(code);
+    oauthCodes.delete(code); // single-use
+    if (!entry || entry.expiresAt < Date.now()) {
+        return res.status(400).json({ message: 'Mã xác thực Google đã hết hạn hoặc không hợp lệ.' });
+    }
+    res.json({ token: entry.accessToken, refreshToken: entry.refreshToken });
+});
 
 // GOOGLE AUTH
 // Google login chỉ bật khi đủ credential (passport.js chỉ đăng ký strategy
@@ -64,7 +103,8 @@ router.get('/google/callback',
                 { expiresIn: '30d' }
             );
 
-            res.redirect(`${clientURL}/login?token=${accessToken}&refreshToken=${refreshToken}`);
+            const code = issueOAuthCode({ accessToken, refreshToken });
+            res.redirect(`${clientURL}/login?code=${code}`);
 
         } catch (error) {
             console.error("Auth Callback Error:", error);

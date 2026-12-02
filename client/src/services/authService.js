@@ -29,6 +29,12 @@ export const login = async (userData) => {
     }
 };
 
+// [MỚI] Đổi mã một lần lấy token sau Google OAuth callback
+export const exchangeGoogleCode = async (code) => {
+    const res = await axios.post('/auth/google/exchange', { code });
+    return res;
+};
+
 // [MỚI] Hàm lấy thông tin user sau khi có Token (Dùng cho Google Login)
 export const getMe = async () => {
     try {
