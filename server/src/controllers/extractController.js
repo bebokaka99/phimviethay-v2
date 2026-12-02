@@ -4,6 +4,11 @@
 // cấu hình JWPlayer của trang đó.
 // Cache in-memory 30 phút theo URL embed để tránh gọi lại vsmov liên tục,
 // kèm header giả lập trình duyệt và cơ chế retry khi mạng chập chờn.
+try {
+    require('node:dns').setDefaultResultOrder('ipv4first');
+} catch {
+    // Bỏ qua nếu môi trường Node cũ không hỗ trợ
+}
 const BROWSER_HEADERS = {
     'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -168,6 +173,89 @@ function parseSubtitles(html, embedOrigin) {
     }
 }
 
+function parseSegmentCdnHosts(html) {
+    const origins = new Set();
+    try {
+        const m = html.match(/segmentCdnHosts\s*:\s*(\[[^\]]*\])/);
+        if (m && m[1]) {
+            const arr = JSON.parse(m[1]);
+            if (Array.isArray(arr)) {
+                for (const h of arr) {
+                    if (typeof h !== 'string' || !h.trim()) continue;
+                    const candidate = /^https?:\/\//i.test(h) ? h.trim() : `https://${h.trim().replace(/^\/+/, '')}`;
+                    try {
+                        origins.add(new URL(candidate).origin);
+                    } catch { /* bỏ qua */ }
+                }
+            }
+        }
+    } catch { /* bỏ qua */ }
+
+    for (const m of html.matchAll(/<link[^>]+rel=["']preconnect["'][^>]+href=["']([^"']+)["'][^>]*>/gi)) {
+        try {
+            const u = new URL(m[1]);
+            if (u.protocol === 'https:' && !u.hostname.includes('fonts.')) {
+                origins.add(u.origin);
+            }
+        } catch { /* bỏ qua */ }
+    }
+    return Array.from(origins).slice(0, 4);
+}
+
+function parsePreloadSegments(html, embedOrigin) {
+    const segs = [];
+    const seen = new Set();
+    for (const tagMatch of html.matchAll(/<link\b[^>]*>/gi)) {
+        const tag = tagMatch[0];
+        if (!/\brel\s*=\s*["']preload["']/i.test(tag)) continue;
+        const hrefMatch = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
+        if (!hrefMatch || !hrefMatch[1]) continue;
+        let url;
+        try {
+            url = new URL(unescapeUrl(hrefMatch[1]), embedOrigin).toString();
+        } catch {
+            continue;
+        }
+        if (!isHttpUrl(url) || /\.m3u8(\?|$)/i.test(url) || seen.has(url)) continue;
+        seen.add(url);
+        segs.push(url);
+        if (segs.length >= 2) break;
+    }
+    return segs;
+}
+
+async function parseSegmentsFromPlaylist(m3u8Url, refererOrigin) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    try {
+        const r = await fetch(m3u8Url, {
+            headers: { ...BROWSER_HEADERS, Referer: `${refererOrigin}/` },
+            signal: controller.signal,
+        });
+        if (!r.ok) return [];
+        const text = await r.text();
+        if (!text || text.includes('#EXT-X-STREAM-INF')) return [];
+        const baseUrl = new URL(m3u8Url);
+        const segs = [];
+        for (const rawLine of text.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line || line.startsWith('#')) continue;
+            try {
+                const abs = new URL(line, baseUrl).toString();
+                if (isHttpUrl(abs)) {
+                    segs.push(abs);
+                    if (segs.length >= 2) break;
+                }
+            } catch { /* bỏ qua */ }
+        }
+        return segs;
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function extractM3u8(req, res) {
     const embed = req.query.embed;
 
@@ -191,7 +279,12 @@ async function extractM3u8(req, res) {
     const cached = cache.get(embed);
     if (cached && cached.expiresAt > now) {
         res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=300');
-        return res.json({ m3u8: cached.m3u8, subtitles: cached.subtitles || [] });
+        return res.json({
+            m3u8: cached.m3u8,
+            subtitles: cached.subtitles || [],
+            segmentCdnHosts: cached.segmentCdnHosts || [],
+            preloadSegments: cached.preloadSegments || [],
+        });
     }
     cache.delete(embed);
 
@@ -239,14 +332,30 @@ async function extractM3u8(req, res) {
     // Phụ đề: tách mảng subtitles trong HTML trang embed (nếu có).
     // Không có sub thì trả [] — player vẫn chạy bình thường, chỉ không có track.
     const subtitles = parseSubtitles(html, embedUrl.origin);
+    const segmentCdnHosts = parseSegmentCdnHosts(html);
+    let preloadSegments = parsePreloadSegments(html, embedUrl.origin);
+    if (preloadSegments.length === 0) {
+        preloadSegments = await parseSegmentsFromPlaylist(m3u8, embedUrl.origin);
+    }
+    if (segmentCdnHosts.length === 0 && preloadSegments.length > 0) {
+        try {
+            segmentCdnHosts.push(new URL(preloadSegments[0]).origin);
+        } catch { /* bỏ qua */ }
+    }
 
     if (cache.size > 500) {
         pruneCache();
     }
-    cache.set(embed, { m3u8, subtitles, expiresAt: now + CACHE_TTL_MS });
+    cache.set(embed, {
+        m3u8,
+        subtitles,
+        segmentCdnHosts,
+        preloadSegments,
+        expiresAt: now + CACHE_TTL_MS,
+    });
 
     res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=300');
-    return res.json({ m3u8, subtitles });
+    return res.json({ m3u8, subtitles, segmentCdnHosts, preloadSegments });
 }
 
 module.exports = { extractM3u8 };

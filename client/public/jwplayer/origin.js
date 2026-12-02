@@ -2507,11 +2507,13 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
   // Embed: streamc-style 100%x100%, không aspectratio, không fill-zoom.
   // Ẩn #player_top (gradient tối đè giữa phim trên mobile).
   const setupOpts = {
+		base: '/jwplayer/',
 		file: file,
 		type: 'hls',
 		width: '100%',
 		height: '100%',
 		primary: 'html5',
+		preload: 'auto',
 		skin: {
 			name: 'pom',
 		},
@@ -2527,13 +2529,16 @@ if (playerOptions.enableSignedUrl && playerOptions.signedMasterUrl) {
 			testBandwidth: true,
 			progressive: false,
 			lowLatencyMode: false,
+			nudgeOnVideoHole: true,
 			maxBufferLength: 30,
 			maxMaxBufferLength: 60,
 			maxBufferSize: 60 * 1000 * 1000,
-			maxBufferHole: 0.5,
+			maxBufferHole: 0.25,
 			backBufferLength: 30,
 			abrEwmaDefaultEstimate: 2_500_000,
 			fragLoadingTimeOut: 20000,
+			fragLoadingMaxRetry: 6,
+			fragLoadingRetryDelay: 1000,
 			manifestLoadingTimeOut: 12000,
 			levelLoadingTimeOut: 12000
 		},
@@ -4120,6 +4125,7 @@ $(document).on('click', '.jw-audio-menu .dropdown-item', function (e) {
     file: link,
     type: 'application/x-mpegURL',
     autostart: true,
+    preload: 'auto',
   });
 });
 

@@ -34,7 +34,7 @@ const epNumber = (ep) => {
 // cầu gỡ hết để về nguyên bản — overlay lệch vị trí khi khung phát rộng hơn
 // và mất hoàn toàn khi xem toàn màn hình (iframe tự fullscreen).
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-const JWPLAYER_JS = '/jwplayer/jwplayer-8.9.3.js';
+const JWPLAYER_JS = '/jwplayer/jwplayer.js';
 const ORIGIN_JS = '/jwplayer/origin.js';
 const PLAYER_CSS = '/jwplayer/player.css';
 const BROADCAST_CSS = '/jwplayer/broadcast-player.css';
@@ -107,9 +107,12 @@ sub KHÔNG nhảy lên/xuống khi control bar hiện/ẩn, không tụt về 8%
 (player.css:2811) khi hết timeout không di chuột.
 Selector kép (con .jwplayer + #rp-player) vì fullscreen có thể re-parent
 overlay sang #rp-player (bcMountDualOverlayHost). */
+/* Nâng nhẹ đáy phụ đề cửa sổ desktop lên 5% (thoáng hơn mép dưới), giữ mobile 16%
+   và hạ fullscreen xuống ~6.5% để giống chuẩn phụ đề YouTube/Netflix hơn mà vẫn
+   tránh đè thanh điều khiển khi hiện. */
 .jwplayer .bc-dual-subs,
 #rp-player .bc-dual-subs {
-  bottom: 2% !important;
+  bottom: 5% !important;
 }
 @media screen and (max-width: 980px) {
   .jwplayer .bc-dual-subs,
@@ -117,16 +120,12 @@ overlay sang #rp-player (bcMountDualOverlayHost). */
     bottom: 16% !important;
   }
 }
-/* Fullscreen: giữ đúng 12% gốc (player.css:2670–2676), không để 14% đè lên.
-Lưu ý: khi fullscreen, overlay được re-parent sang #rp-player
-(bcMountDualOverlayHost) nên selector .jwplayer.jw-flag-fullscreen KHÔNG khớp
-overlay — phải bắt trạng thái fullscreen bằng :has() từ class trên .jwplayer
-con bên trong #rp-player. */
+/* Fullscreen: hạ nhẹ so với 12% cũ, vẫn cộng safe-area-inset-bottom trên mobile. */
 #rp-player:has(.jwplayer.jw-flag-fullscreen) .bc-dual-subs,
 #rp-player:has(.jwplayer.bc-css-fs-player) .bc-dual-subs,
 #rp-player:has(.jwplayer:fullscreen) .bc-dual-subs,
 :fullscreen .bc-dual-subs {
-  bottom: max(12%, env(safe-area-inset-bottom, 0px) + 8%) !important;
+  bottom: max(6.5%, env(safe-area-inset-bottom, 0px) + 4%) !important;
 }
 /* Fix 1d (24/11/2026) — z-order (đính chính user 24/11/2026: sub nằm DƯỚI
 control bar + panel, KHÔNG vẽ đè lên nút nào — sub đè control bar chính là
@@ -235,7 +234,7 @@ const extractVideoHash = (linkEmbed) => {
 };
 
 // playerOptions đúng shape template-embed.html (origin.js đọc ở dòng 2461+).
-const buildPlayerOptions = ({ m3u8, subtitles }) => ({
+const buildPlayerOptions = ({ m3u8, subtitles, segmentCdnHosts }) => ({
     logo: '',
     subtitles: (subtitles || []).map((s) => ({
         name: s.label || s.code || 'Phụ đề',
@@ -252,8 +251,53 @@ const buildPlayerOptions = ({ m3u8, subtitles }) => ({
     signedMasterUrl: m3u8,
     volume: 100,
     mute: false,
-    segmentCdnHosts: [], // origin.js không đọc field này (grep = 0) — giữ cho đủ shape template
+    segmentCdnHosts: Array.isArray(segmentCdnHosts) ? segmentCdnHosts : [],
 });
+
+// Gắn preconnect + preload cho master.m3u8 và 2 segment đầu ngay khi extract xong,
+// khớp cơ chế head preload của vsmov gốc để trình duyệt kéo sẵn chunk đầu vào cache.
+const applyStreamPreloadHints = ({ m3u8, segmentCdnHosts, preloadSegments }) => {
+    try {
+        document.querySelectorAll('link[data-wp-preload="1"]').forEach((el) => el.remove());
+        const hosts = new Set(Array.isArray(segmentCdnHosts) ? segmentCdnHosts : []);
+        if (m3u8) {
+            try { hosts.add(new URL(m3u8).origin); } catch { /* bỏ qua */ }
+        }
+        (Array.isArray(preloadSegments) ? preloadSegments : []).forEach((segUrl) => {
+            try { hosts.add(new URL(segUrl).origin); } catch { /* bỏ qua */ }
+        });
+        hosts.forEach((origin) => {
+            if (!origin) return;
+            const dnsLink = document.createElement('link');
+            dnsLink.rel = 'dns-prefetch';
+            dnsLink.href = origin.replace(/^https?:/, '');
+            dnsLink.setAttribute('data-wp-preload', '1');
+            document.head.appendChild(dnsLink);
+
+            const pre = document.createElement('link');
+            pre.rel = 'preconnect';
+            pre.href = origin;
+            pre.crossOrigin = 'anonymous';
+            pre.setAttribute('data-wp-preload', '1');
+            document.head.appendChild(pre);
+        });
+
+        const urlsToPreload = [];
+        if (m3u8) urlsToPreload.push(m3u8);
+        (Array.isArray(preloadSegments) ? preloadSegments : []).slice(0, 2).forEach((u) => {
+            if (u && !urlsToPreload.includes(u)) urlsToPreload.push(u);
+        });
+        urlsToPreload.forEach((href) => {
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'fetch';
+            link.href = href;
+            link.crossOrigin = 'anonymous';
+            link.setAttribute('data-wp-preload', '1');
+            document.head.appendChild(link);
+        });
+    } catch { /* bỏ qua */ }
+};
 
 // Nút brand PhimVietHay — y hệt mountVsmovBrand trong template-embed.html,
 // chỉ đổi logoUrl (logo mình), href ('/'), title/alt ('PhimVietHay'). GIỮ
@@ -499,32 +543,56 @@ const WatchMovie = () => {
     const brandTimerRef = useRef(null);
     const bootCleanupRef = useRef(null);
 
-    // jQuery + JWPlayer + key + text origin.js (1 lần / lần mount; lỗi thì
-    // xóa cache để nút "Thử lại" tải lại từ đầu).
+    // Nạp song song jQuery + JWPlayer 8.38.3 + key + Bootstrap + text origin.js
+    // (1 lần / lần mount; lỗi thì xóa cache để nút "Thử lại" tải lại từ đầu).
+    const fetchPlayerKey = async () => {
+        if (keyRef.current) return keyRef.current;
+        try {
+            const cached = sessionStorage.getItem('phimviethay_jw_key');
+            if (cached) {
+                keyRef.current = cached;
+                fetch(`${API_BASE}/player-key`)
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((d) => {
+                        if (d?.key) {
+                            keyRef.current = d.key;
+                            sessionStorage.setItem('phimviethay_jw_key', d.key);
+                        }
+                    })
+                    .catch(() => { });
+                return cached;
+            }
+        } catch { /* bỏ qua */ }
+        const res = await fetch(`${API_BASE}/player-key`);
+        if (!res.ok) throw new Error(`Không lấy được key trình phát (HTTP ${res.status}).`);
+        const data = await res.json();
+        if (!data?.key) throw new Error('Không lấy được key trình phát.');
+        keyRef.current = data.key;
+        try { sessionStorage.setItem('phimviethay_jw_key', data.key); } catch { /* bỏ qua */ }
+        return data.key;
+    };
+
     const ensurePlayerScripts = () => {
         if (!scriptsPromiseRef.current) {
             scriptsPromiseRef.current = (async () => {
-                if (!window.jQuery) await loadScript(JQUERY_JS, 'phimviethay-jquery');
-                if (!window.jwplayer) await loadScript(JWPLAYER_JS, 'phimviethay-jwplayer');
-                // Key BẮT BUỘC trước khi origin.js chạy (không key → lỗi JW Player 100011).
-                if (!keyRef.current) {
-                    const res = await fetch(`${API_BASE}/player-key`);
-                    if (!res.ok) throw new Error(`Không lấy được key trình phát (HTTP ${res.status}).`);
-                    const data = await res.json();
-                    if (!data?.key) throw new Error('Không lấy được key trình phát.');
-                    keyRef.current = data.key;
-                }
-                window.jwplayer.key = keyRef.current;
-                // Bootstrap JS cho dropdown/tooltip của origin.js
-                // (data-bs-toggle). Lỗi thì shim no-op để `new bootstrap.Tooltip`
-                // trong origin.js (dòng 3365) không throw.
-                try { await loadScript(BOOTSTRAP_JS, 'phimviethay-bootstrap'); }
-                catch (e) { if (!window.bootstrap) window.bootstrap = { Tooltip: function () { }, Dropdown: function () { } }; }
-                const r = await fetch(ORIGIN_JS);
-                if (!r.ok) throw new Error(`Không tải được origin.js (HTTP ${r.status}).`);
-                const text = await r.text();
-                if (!text || text.length < 10000) throw new Error('Không tải được origin.js.');
-                return text;
+                const [, , key, , originText] = await Promise.all([
+                    window.jQuery ? Promise.resolve() : loadScript(JQUERY_JS, 'phimviethay-jquery'),
+                    window.jwplayer ? Promise.resolve() : loadScript(JWPLAYER_JS, 'phimviethay-jwplayer'),
+                    fetchPlayerKey(),
+                    loadScript(BOOTSTRAP_JS, 'phimviethay-bootstrap').catch(() => {
+                        if (!window.bootstrap) {
+                            window.bootstrap = { Tooltip: function () { }, Dropdown: function () { } };
+                        }
+                    }),
+                    fetch(ORIGIN_JS).then(async (r) => {
+                        if (!r.ok) throw new Error(`Không tải được origin.js (HTTP ${r.status}).`);
+                        const text = await r.text();
+                        if (!text || text.length < 10000) throw new Error('Không tải được origin.js.');
+                        return text;
+                    }),
+                ]);
+                window.jwplayer.key = key;
+                return originText;
             })();
             scriptsPromiseRef.current.catch(() => { scriptsPromiseRef.current = null; });
         }
@@ -886,6 +954,7 @@ const WatchMovie = () => {
             removeNode('phimviethay-fa-css');
             removeNode('phimviethay-player-fonts');
             removeNode('phimviethay-player-guard');
+            document.querySelectorAll('link[data-wp-preload="1"]').forEach((el) => el.remove());
             document.body.classList.remove('bc-player-page');
             document.querySelectorAll('.tooltip').forEach((el) => el.remove());
             delete window.playerOptions;
@@ -970,21 +1039,31 @@ const WatchMovie = () => {
         setPlayerError(null);
         (async () => {
             try {
-                const originText = await ensurePlayerScripts();
+                // Chạy song song: nạp script/key/origin.js CÙNG LÚC với API tách m3u8 + preload segment
+                const extractPromise = fetch(
+                    `${API_BASE}/extract-m3u8?embed=${encodeURIComponent(currentEpisode.link_embed)}`
+                ).then(async (res) => {
+                    if (!res.ok) throw new Error(`Không lấy được link phát (HTTP ${res.status}) — thử đổi server khác.`);
+                    const json = await res.json();
+                    if (!json?.m3u8) throw new Error('Không lấy được link phát cho tập này — thử đổi server khác.');
+                    if (!cancelled && mountedRef.current && runId === runIdRef.current) {
+                        applyStreamPreloadHints(json);
+                    }
+                    return json;
+                });
+
+                const [originText, data] = await Promise.all([
+                    ensurePlayerScripts(),
+                    extractPromise,
+                ]);
                 if (cancelled || !mountedRef.current || runId !== runIdRef.current) return;
-                const res = await fetch(`${API_BASE}/extract-m3u8?embed=${encodeURIComponent(currentEpisode.link_embed)}`);
-                if (!res.ok) throw new Error(`Không lấy được link phát (HTTP ${res.status}) — thử đổi server khác.`);
-                const data = await res.json();
-                if (!data?.m3u8) throw new Error('Không lấy được link phát cho tập này — thử đổi server khác.');
-                if (cancelled || runId !== runIdRef.current) return;
                 const subs = Array.isArray(data.subtitles) ? data.subtitles : [];
-                window.playerOptions = buildPlayerOptions({ m3u8: data.m3u8, subtitles: subs });
+                window.playerOptions = buildPlayerOptions({
+                    m3u8: data.m3u8,
+                    subtitles: subs,
+                    segmentCdnHosts: data.segmentCdnHosts,
+                });
                 window.videoSrc = data.m3u8; // origin.js không đọc (N3) — giữ cho đủ shape template
-                try {
-                    const l = document.createElement('link');
-                    l.rel = 'preload'; l.as = 'fetch'; l.href = data.m3u8; l.crossOrigin = 'anonymous';
-                    document.head.appendChild(l);
-                } catch (e) { }
                 const tracks = [{ file: '', kind: 'thumbnails' }, ...mapSubtitleTracks(subs)];
                 const needsSetup = !originExecutedRef.current || !document.querySelector('.jwplayer');
                 if (needsSetup) {
@@ -1025,11 +1104,9 @@ const WatchMovie = () => {
                         }
                     });
                 } else {
-                    // Đổi tập: jwplayer().load() — cách origin.js tự dùng để
-                    // đổi nguồn (dòng 4091: load({ file, type, autostart })).
-                    // KHÔNG setup() lại / không nạp lại origin.js.
+                    // Đổi tập: jwplayer().load() — giữ preload: 'auto' tránh tụt maxBufferLength.
                     const p = window.jwplayer('player');
-                    p.load({ file: data.m3u8, type: 'hls', autostart: true, tracks });
+                    p.load({ file: data.m3u8, type: 'hls', autostart: true, preload: 'auto', tracks });
                     p.play();
                     attachProgressTracking(p, movie?.slug, currentEpisode?.slug);
                     if (!mountPlayerBrand()) startBrandPoller();
