@@ -427,6 +427,7 @@ import { setWatchHistory, checkFavoriteStatus, toggleFavorite } from '../service
 import { getMovieRatingStats } from '../services/reviewService';
 import { saveWatchProgress, getSavedProgress } from '../components/movies/ContinueWatchingRow';
 import SaveToPlaylistModal from '../components/movies/SaveToPlaylistModal';
+import WatchCompanion from '../components/companion/WatchCompanion';
 import logoImg from '../assets/logo.png';
 
 // --- mapSubtitleTracks (inline từ playerLogic.js — bản viết lại đã xóa) ---
@@ -673,6 +674,8 @@ const WatchMovie = () => {
     const [isFavorite, setIsFavorite] = useState(false);
     const [showPlaylistModal, setShowPlaylistModal] = useState(false);
     const [watchedEpisodes, setWatchedEpisodes] = useState([]);
+    const [activeSubtitleUrl, setActiveSubtitleUrl] = useState('');
+    const playerShellRef = useRef(null);
 
     // --- Xem Tiếp (Resume Modal) & Tự Động Chuyển Tập (Auto Next) ---
     const [showResume, setShowResume] = useState(false);
@@ -1073,6 +1076,9 @@ const WatchMovie = () => {
                 ]);
                 if (cancelled || !mountedRef.current || runId !== runIdRef.current) return;
                 const subs = Array.isArray(data.subtitles) ? data.subtitles : [];
+                const sortedSubs = sortPlayerSubtitles(subs);
+                const defSubIdx = findDefaultSubtitleIndex(sortedSubs);
+                setActiveSubtitleUrl(sortedSubs[defSubIdx]?.file || sortedSubs[0]?.file || '');
                 window.playerOptions = buildPlayerOptions({
                     m3u8: data.m3u8,
                     subtitles: subs,
@@ -1331,7 +1337,7 @@ const WatchMovie = () => {
 
                 <div className={`flex flex-col lg:flex-row gap-6 ${isTheater ? 'justify-center' : ''}`}>
                     <div className={`w-full ${isTheater || isLightOff ? 'lg:w-[100%]' : 'lg:w-[75%]'} transition-all duration-500`}>
-                        <div className="relative w-full aspect-video bg-black md:rounded-xl overflow-hidden shadow-[0_0_50px_rgba(220,38,38,0.15)] ring-1 ring-white/10 md:ring-red-500/20 group z-20">
+                        <div ref={playerShellRef} className="relative w-full aspect-video bg-black md:rounded-xl overflow-hidden shadow-[0_0_50px_rgba(220,38,38,0.15)] ring-1 ring-white/10 md:ring-red-500/20 group z-20">
                             {currentEpisode ? (
                                 (currentEpisode.is_nguonc || currentEpisode.link_embed?.includes('streamc') || currentEpisode.link_embed?.includes('nguonc')) ? (
                                     <iframe
@@ -1724,6 +1730,16 @@ const WatchMovie = () => {
                     )}
                 </div>
             </div>
+
+            {movie && (
+                <WatchCompanion
+                    movie={movie}
+                    currentEpisode={currentEpisode}
+                    isEmbedSource={Boolean(currentEpisode && (currentEpisode.is_nguonc || currentEpisode.link_embed?.includes('streamc') || currentEpisode.link_embed?.includes('nguonc')))}
+                    subtitleUrl={activeSubtitleUrl}
+                    playerShellRef={playerShellRef}
+                />
+            )}
         </div>
     );
 };

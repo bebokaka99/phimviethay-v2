@@ -8,6 +8,7 @@ import { HomeSkeleton, RowSkeleton } from '../components/common/Skeleton'; // Im
 import { getHomeData } from '../services/movieService';
 import { HOME_ROWS } from '../config/menuRows';
 import { useTheme } from '../context/ThemeContext';
+import MoodGreetingWidget from '../components/companion/MoodGreetingWidget';
 
 const Home = () => {
   const [loadingBanner, setLoadingBanner] = useState(true);
@@ -75,6 +76,9 @@ const Home = () => {
                 </Suspense>
             ))}
       </div>
+
+      {/* Trợ lý AI chào hỏi & gợi ý phim theo tâm trạng */}
+      <MoodGreetingWidget />
     </div>
   );
 };

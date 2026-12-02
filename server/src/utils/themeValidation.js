@@ -16,6 +16,7 @@
 // Trả về { valid, error, theme }: theme đã lọc chỉ còn key đã biết.
 
 const THEME_PRESETS = ['crimson', 'ocean', 'violet', 'emerald', 'amber', 'rose', 'custom'];
+const ALLOWED_PET_TYPES = ['cat', 'dog', 'rabbit', 'panda'];
 
 const ALLOWED_THEME_KEYS = [
     'preset',
@@ -31,6 +32,7 @@ const ALLOWED_THEME_KEYS = [
     'progressBar',
     'bgImage',
     'bgDim',
+    'companion',
 ];
 
 const DERIVED_THEME_KEYS = [
@@ -132,7 +134,31 @@ function validateTheme(theme) {
         }
     }
 
+    if (theme.companion !== undefined) {
+        if (!isPlainObject(theme.companion)) {
+            return { valid: false, error: 'companion phải là một object JSON.', theme: null };
+        }
+        const rawComp = theme.companion;
+        const enabled = rawComp.enabled !== undefined ? Boolean(rawComp.enabled) : true;
+        const petType = typeof rawComp.petType === 'string' && ALLOWED_PET_TYPES.includes(rawComp.petType)
+            ? rawComp.petType
+            : null;
+        if (!petType) {
+            return {
+                valid: false,
+                error: `Loài thú cưng không hợp lệ (chấp nhận: ${ALLOWED_PET_TYPES.join(', ')}).`,
+                theme: null,
+            };
+        }
+        const defaultNames = { cat: 'Bé Cam', dog: 'Bé Mực', rabbit: 'Bé Bông', panda: 'Bé Đậu' };
+        let petName = rawComp.petName !== undefined ? String(rawComp.petName) : defaultNames[petType];
+        petName = petName.replace(/[<>"'`\\{}\n\r]/g, '').trim().slice(0, 20);
+        if (!petName) petName = defaultNames[petType];
+
+        clean.companion = { enabled, petType, petName };
+    }
+
     return { valid: true, error: null, theme: clean };
 }
 
-module.exports = { THEME_PRESETS, ALLOWED_THEME_KEYS, validateTheme };
+module.exports = { THEME_PRESETS, ALLOWED_THEME_KEYS, ALLOWED_PET_TYPES, validateTheme };

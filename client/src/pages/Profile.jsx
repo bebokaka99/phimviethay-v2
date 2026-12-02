@@ -17,6 +17,7 @@ import { getFavorites, getCurrentUser, updateProfile, logout, toggleFavorite } f
 import { getRoleLabel } from '../utils/roleLabel';
 import { HOME_ROWS } from '../config/menuRows';
 import { useTheme, pickStorableTheme, optimizeWallpaperUrl } from '../context/ThemeContext';
+import CompanionSettingsSection from '../components/companion/CompanionSettingsSection';
 import { calculateLevel, AVATAR_FRAMES } from '../utils/levelUtils';
 import { getPlaylists, getPlaylistMovies, removeMovieFromPlaylist } from '../services/playlistService';
 import { getMenuData } from '../services/movieService';
@@ -1376,6 +1377,28 @@ const Profile = () => {
                         </button>
                     </div>
                 )}
+            </div>
+
+            {/* Mục Thú Cưng AI Xem Phim */}
+            <div className="container mx-auto px-4 md:px-12 mt-14">
+                <div className="mb-6 flex items-end justify-between border-b border-white/10 pb-4">
+                    <div>
+                        <h2 className="text-2xl font-bold text-white flex items-center gap-3">
+                            🐾 Thú Cưng Xem Phim Cùng (AI)
+                        </h2>
+                        <p className="text-xs text-gray-400 mt-1">Bật/tắt, chọn loài thú cưng và đặt tên thuần Việt cho bạn đồng hành của riêng bạn.</p>
+                    </div>
+                    <span className="text-xs font-bold text-gray-500 hidden sm:inline">Lưu theo tài khoản</span>
+                </div>
+                <div className="max-w-4xl">
+                    <CompanionSettingsSection
+                        theme={theme}
+                        setTheme={setTheme}
+                        user={user}
+                        onSave={(msg) => setToast({ type: 'success', message: msg })}
+                        onError={(msg) => setToast({ type: 'error', message: msg })}
+                    />
+                </div>
             </div>
 
             {/* Mục Giao Diện & Preview */}

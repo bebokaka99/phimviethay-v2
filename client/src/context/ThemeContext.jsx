@@ -48,6 +48,7 @@ export const DEFAULT_THEME = Object.freeze({
     progressBar: 'accent',  // accent | crimson | cyberpunk | emerald | gold
     bgImage: '',            // URL hình nền chính toàn trang
     bgDim: 75,              // Độ tối lớp phủ trên hình nền (25 - 95%)
+    companion: { enabled: true, petType: 'cat', petName: 'Bé Cam' },
 });
 
 export const STORABLE_THEME_KEYS = [
@@ -64,6 +65,7 @@ export const STORABLE_THEME_KEYS = [
     'progressBar',
     'bgImage',
     'bgDim',
+    'companion',
 ];
 
 export function pickStorableTheme(raw) {
@@ -477,7 +479,8 @@ export function ThemeProvider({ children }) {
     }, [saveToServer]);
 
     const resetTheme = useCallback(async () => {
-        const next = { ...DEFAULT_THEME };
+        const preservedCompanion = rawRef.current?.companion || DEFAULT_THEME.companion;
+        const next = { ...DEFAULT_THEME, companion: preservedCompanion };
         rawRef.current = next;
         skipAutoPersistRef.current = true;
         if (saveTimerRef.current) {

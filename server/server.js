@@ -70,6 +70,7 @@ app.use('/api/notifications', require('./src/routes/notificationRoutes'));
 app.use('/api/admin', require('./src/routes/adminRoutes'));
 app.use('/api/analytics', require('./src/routes/analyticsRoutes'));
 app.use('/api/views', require('./src/routes/viewsRoutes')); // Public: đếm lượt xem, không cần login
+app.use('/api/ai', require('./src/routes/aiRoutes')); // Trợ lý AI xem cùng & gợi ý theo tâm trạng
 app.use('/api', require('./src/routes/extractRoutes')); // Public: tách m3u8 từ link embed vsmov
 app.use('/api', require('./src/routes/playerKeyRoutes')); // Public: trả key trình phát (player_license)
 
