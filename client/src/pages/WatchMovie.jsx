@@ -678,14 +678,20 @@ const WatchMovie = () => {
     const playerShellRef = useRef(null);
 
     // --- Xem Tiếp (Resume Modal) & Tự Động Chuyển Tập (Auto Next) ---
+    // Thời gian cửa sổ cuối tập mặc định (90 giây cuối phim theo chuẩn)
+    const AUTO_NEXT_WINDOW_SEC = 90;
     const [showResume, setShowResume] = useState(false);
     const [resumeTime, setResumeTime] = useState(0);
     const resumeHandledRef = useRef(false);
 
     const [showAutoNext, setShowAutoNext] = useState(false);
-    const [autoNextCountdown, setAutoNextCountdown] = useState(10);
+    const [autoNextCountdown, setAutoNextCountdown] = useState(0);
+    const [autoNextWindow, setAutoNextWindow] = useState(AUTO_NEXT_WINDOW_SEC);
+    const [autoNextPauseState, setAutoNextPauseState] = useState(null); // null | 'paused' | 'buffering'
     const isAutoNextDismissed = useRef(false);
-    const autoNextTimerRef = useRef(null);
+    const autoNextAdvancingRef = useRef(false);
+    const playerTrackingCleanupRef = useRef(null);
+    const watchCtxRef = useRef({ movieSlug: null, epSlug: null, nextEp: null, handleChangeEpisode: null });
 
     const formatSeconds = (sec) => {
         if (!sec || isNaN(sec)) return '00:00';
@@ -708,48 +714,19 @@ const WatchMovie = () => {
         return null;
     };
 
-    // Quản lý đếm ngược Auto-Next 10s
-    useEffect(() => {
-        if (!showAutoNext) {
-            if (autoNextTimerRef.current) {
-                clearInterval(autoNextTimerRef.current);
-                autoNextTimerRef.current = null;
-            }
-            return;
-        }
-
-        setAutoNextCountdown(10);
-        autoNextTimerRef.current = setInterval(() => {
-            setAutoNextCountdown((prev) => {
-                if (prev <= 1) {
-                    clearInterval(autoNextTimerRef.current);
-                    autoNextTimerRef.current = null;
-                    setShowAutoNext(false);
-                    const nEp = getNextEpisode();
-                    if (nEp) handleChangeEpisode(nEp);
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
-
-        return () => {
-            if (autoNextTimerRef.current) {
-                clearInterval(autoNextTimerRef.current);
-                autoNextTimerRef.current = null;
-            }
-        };
-    }, [showAutoNext]);
-
     // Reset trạng thái khi đổi tập
     useEffect(() => {
-        setShowAutoNext(false);
-        isAutoNextDismissed.current = false;
-        resumeHandledRef.current = false;
-        if (autoNextTimerRef.current) {
-            clearInterval(autoNextTimerRef.current);
-            autoNextTimerRef.current = null;
+        if (playerTrackingCleanupRef.current) {
+            playerTrackingCleanupRef.current();
+            playerTrackingCleanupRef.current = null;
         }
+        setShowAutoNext(false);
+        setAutoNextCountdown(0);
+        setAutoNextWindow(AUTO_NEXT_WINDOW_SEC);
+        setAutoNextPauseState(null);
+        isAutoNextDismissed.current = false;
+        autoNextAdvancingRef.current = false;
+        resumeHandledRef.current = false;
     }, [currentEpisode?.slug]);
 
     const handleResume = () => {
@@ -779,23 +756,20 @@ const WatchMovie = () => {
 
     const handleNextEpisodeNow = (e) => {
         if (e) e.stopPropagation();
-        setShowAutoNext(false);
-        if (autoNextTimerRef.current) {
-            clearInterval(autoNextTimerRef.current);
-            autoNextTimerRef.current = null;
-        }
+        if (autoNextAdvancingRef.current) return;
         const nEp = getNextEpisode();
-        if (nEp) handleChangeEpisode(nEp);
+        if (!nEp) return;
+        autoNextAdvancingRef.current = true;
+        setShowAutoNext(false);
+        setAutoNextPauseState(null);
+        handleChangeEpisode(nEp);
     };
 
     const handleDismissAutoNext = (e) => {
         if (e) e.stopPropagation();
         setShowAutoNext(false);
+        setAutoNextPauseState(null);
         isAutoNextDismissed.current = true;
-        if (autoNextTimerRef.current) {
-            clearInterval(autoNextTimerRef.current);
-            autoNextTimerRef.current = null;
-        }
     };
 
     // --- Chon tap: sap xep / tim tap / render theo dot ---
@@ -967,6 +941,7 @@ const WatchMovie = () => {
             if (dropupTimerRef.current) { clearInterval(dropupTimerRef.current); dropupTimerRef.current = null; }
             if (menuFixCleanupRef.current) { menuFixCleanupRef.current(); menuFixCleanupRef.current = null; }
             if (bootCleanupRef.current) { bootCleanupRef.current(); bootCleanupRef.current = null; }
+            if (playerTrackingCleanupRef.current) { playerTrackingCleanupRef.current(); playerTrackingCleanupRef.current = null; }
             removeNode('phimviethay-player-css');
             removeNode('phimviethay-broadcast-css');
             removeNode('phimviethay-fa-css');
@@ -1006,37 +981,159 @@ const WatchMovie = () => {
             }
         }
 
+        // Gỡ listener cũ trước khi gắn mới để tránh nhân đôi handler khi đổi tập qua p.load()
+        if (playerTrackingCleanupRef.current) {
+            playerTrackingCleanupRef.current();
+            playerTrackingCleanupRef.current = null;
+        }
+
+        const resolvePauseReason = (rawState) => {
+            if (rawState === 'paused') return 'paused';
+            if (rawState === 'buffering' || rawState === 'idle') return 'buffering';
+            return null;
+        };
+
+        const syncAutoNextFromPlayback = (pos, dur, stateOverride) => {
+            if (!mountedRef.current || autoNextAdvancingRef.current) return;
+            const ctx = watchCtxRef.current;
+            const targetNextEp = ctx.nextEp || getNextEpisode();
+            if (!targetNextEp || isAutoNextDismissed.current) {
+                setShowAutoNext((prev) => (prev ? false : prev));
+                setAutoNextPauseState((prev) => (prev ? null : prev));
+                return;
+            }
+            if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(pos) || pos < 0) return;
+
+            const windowSec = dur > 105
+                ? AUTO_NEXT_WINDOW_SEC
+                : (dur > 15 ? Math.min(15, Math.max(5, Math.floor(dur * 0.25))) : 0);
+
+            const rawRemaining = Math.max(0, dur - pos);
+            const remainingSec = Math.max(0, Math.ceil(rawRemaining));
+
+            if (windowSec > 0 && rawRemaining <= windowSec) {
+                const rawState = stateOverride || (typeof p.getState === 'function' ? p.getState() : 'playing');
+                const pauseReason = resolvePauseReason(rawState);
+
+                setAutoNextWindow((prev) => (prev !== windowSec ? windowSec : prev));
+                setAutoNextCountdown(remainingSec);
+                setAutoNextPauseState(pauseReason);
+                setShowAutoNext(true);
+
+                // Chỉ tự động chuyển tập khi video ĐANG PHÁT thực sự và chạy tới cuối (không chạy ngầm khi pause/mạng yếu)
+                if (!pauseReason && rawRemaining <= 0.5) {
+                    autoNextAdvancingRef.current = true;
+                    setShowAutoNext(false);
+                    setAutoNextPauseState(null);
+                    (ctx.handleChangeEpisode || handleChangeEpisode)(targetNextEp);
+                }
+            } else {
+                setShowAutoNext((prev) => (prev ? false : prev));
+                setAutoNextPauseState((prev) => (prev ? null : prev));
+            }
+        };
+
         let lastSave = 0;
-        p.on('time', (e) => {
+        const onTime = (e) => {
             const now = Date.now();
-            const pos = e.position || 0;
-            const dur = e.duration || 0;
+            const pos = e?.position ?? 0;
+            const dur = e?.duration ?? 0;
+            const ctx = watchCtxRef.current;
+            const activeMovieSlug = ctx.movieSlug || movieSlug;
+            const activeEpSlug = ctx.epSlug || epSlug;
 
             // 1. Lưu tiến trình mỗi 5s
-            if (now - lastSave > 5000 && pos > 5) {
+            if (now - lastSave > 5000 && pos > 5 && activeMovieSlug && activeEpSlug) {
                 lastSave = now;
-                saveWatchProgress(movieSlug, epSlug, pos, dur);
+                saveWatchProgress(activeMovieSlug, activeEpSlug, pos, dur);
             }
 
-            // 2. Kích hoạt Auto-Next khi còn đúng 120s cuối
-            if (dur > 150 && (dur - pos) <= 120 && !isAutoNextDismissed.current) {
-                const nEp = getNextEpisode();
-                if (nEp) {
-                    setShowAutoNext((prev) => {
-                        if (!prev) return true;
-                        return prev;
-                    });
-                }
-            }
-        });
+            // 2. Đồng bộ đếm ngược Auto-Next theo đúng thời gian phát còn lại của tập
+            const currentState = typeof p.getState === 'function' ? p.getState() : 'playing';
+            syncAutoNextFromPlayback(pos, dur, currentState);
+        };
 
-        p.on('pause', () => {
+        const onPause = () => {
             try {
                 const pos = p.getPosition ? p.getPosition() : 0;
                 const dur = p.getDuration ? p.getDuration() : 0;
-                if (pos > 5) saveWatchProgress(movieSlug, epSlug, pos, dur);
-            } catch {}
-        });
+                const ctx = watchCtxRef.current;
+                const activeMovieSlug = ctx.movieSlug || movieSlug;
+                const activeEpSlug = ctx.epSlug || epSlug;
+                if (pos > 5 && activeMovieSlug && activeEpSlug) {
+                    saveWatchProgress(activeMovieSlug, activeEpSlug, pos, dur);
+                }
+                syncAutoNextFromPlayback(pos, dur, 'paused');
+            } catch { /* bỏ qua lỗi khi player đang unmount */ }
+        };
+
+        const onBuffer = () => {
+            try {
+                const pos = p.getPosition ? p.getPosition() : 0;
+                const dur = p.getDuration ? p.getDuration() : 0;
+                syncAutoNextFromPlayback(pos, dur, 'buffering');
+            } catch { /* bỏ qua lỗi khi player đang unmount */ }
+        };
+
+        const onPlay = () => {
+            try {
+                const pos = p.getPosition ? p.getPosition() : 0;
+                const dur = p.getDuration ? p.getDuration() : 0;
+                syncAutoNextFromPlayback(pos, dur, 'playing');
+            } catch { /* bỏ qua lỗi khi player đang unmount */ }
+        };
+
+        const onSeek = (e) => {
+            try {
+                const pos = e?.offset ?? (p.getPosition ? p.getPosition() : 0);
+                const dur = p.getDuration ? p.getDuration() : 0;
+                const currentState = typeof p.getState === 'function' ? p.getState() : 'playing';
+                syncAutoNextFromPlayback(pos, dur, currentState);
+            } catch { /* bỏ qua lỗi khi player đang unmount */ }
+        };
+
+        const onSeeked = () => {
+            try {
+                const pos = p.getPosition ? p.getPosition() : 0;
+                const dur = p.getDuration ? p.getDuration() : 0;
+                const currentState = typeof p.getState === 'function' ? p.getState() : 'playing';
+                syncAutoNextFromPlayback(pos, dur, currentState);
+            } catch { /* bỏ qua lỗi khi player đang unmount */ }
+        };
+
+        const onComplete = () => {
+            if (!mountedRef.current || autoNextAdvancingRef.current || isAutoNextDismissed.current) return;
+            const ctx = watchCtxRef.current;
+            const targetNextEp = ctx.nextEp || getNextEpisode();
+            if (targetNextEp) {
+                autoNextAdvancingRef.current = true;
+                setShowAutoNext(false);
+                setAutoNextPauseState(null);
+                (ctx.handleChangeEpisode || handleChangeEpisode)(targetNextEp);
+            }
+        };
+
+        p.on('time', onTime);
+        p.on('pause', onPause);
+        p.on('buffer', onBuffer);
+        p.on('play', onPlay);
+        p.on('seek', onSeek);
+        p.on('seeked', onSeeked);
+        p.on('complete', onComplete);
+
+        playerTrackingCleanupRef.current = () => {
+            try {
+                if (typeof p.off === 'function') {
+                    p.off('time', onTime);
+                    p.off('pause', onPause);
+                    p.off('buffer', onBuffer);
+                    p.off('play', onPlay);
+                    p.off('seek', onSeek);
+                    p.off('seeked', onSeeked);
+                    p.off('complete', onComplete);
+                }
+            } catch { /* bỏ qua lỗi khi gỡ listener */ }
+        };
     };
 
     // Mở tập / đổi tập: lấy m3u8 + sub rồi setup (tập đầu) hoặc load() (đổi tập).
@@ -1148,6 +1245,16 @@ const WatchMovie = () => {
         setCurrentEpisode(ep);
         setSearchParams({ tap: ep.slug });
     };
+
+    // Giữ tham chiếu mới nhất cho các listener của JWPlayer (tránh stale closure khi đổi tập/server)
+    useEffect(() => {
+        watchCtxRef.current = {
+            movieSlug: movie?.slug,
+            epSlug: currentEpisode?.slug,
+            nextEp: getNextEpisode(),
+            handleChangeEpisode,
+        };
+    });
 
     // --- Sap xep / tim tap ---
     // API vsmov tra danh sach tap khong theo thu tu (vd One Piece: khoi
@@ -1428,7 +1535,7 @@ const WatchMovie = () => {
                                 </div>
                             )}
 
-                            {/* Hộp Đếm Ngược Auto-Next (Phần 2 - Khi còn 120s cuối) */}
+                            {/* Hộp Đếm Ngược Auto-Next (đếm đúng theo thời gian phát còn lại của tập, tự tạm dừng khi pause/mạng yếu) */}
                             {showAutoNext && nextEp && (
                                 <div 
                                     onClick={handleNextEpisodeNow}
@@ -1441,7 +1548,13 @@ const WatchMovie = () => {
                                             </div>
                                             <div className="flex-1 min-w-0 flex flex-col justify-center">
                                                 <div className="text-[10px] text-gray-400 font-bold tracking-wider uppercase mb-0.5">
-                                                    Tập sau trong <span className="text-red-400 font-bold">{autoNextCountdown}s</span>
+                                                    {autoNextPauseState === 'paused' ? (
+                                                        <span className="text-amber-400">Tạm dừng · còn {autoNextCountdown}s</span>
+                                                    ) : autoNextPauseState === 'buffering' ? (
+                                                        <span className="text-amber-400">Đang tải · còn {autoNextCountdown}s</span>
+                                                    ) : (
+                                                        <>Tập sau trong <span className="text-red-400 font-bold">{autoNextCountdown}s</span></>
+                                                    )}
                                                 </div>
                                                 <div className="text-sm text-white font-bold leading-tight truncate">
                                                     Tập {nextEp.name}
@@ -1456,11 +1569,15 @@ const WatchMovie = () => {
                                                 <FaTimes size={13} />
                                             </button>
                                         </div>
-                                        {/* Thanh đỏ đếm ngược tiến trình */}
+                                        {/* Thanh tiến trình đếm ngược theo đúng thời lượng còn lại */}
                                         <div className="h-[3px] bg-white/10 w-full">
                                             <div 
-                                                className="h-full bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.9)] transition-all duration-1000 ease-linear"
-                                                style={{ width: `${(autoNextCountdown / 10) * 100}%` }}
+                                                className={`h-full transition-[width] duration-300 ease-linear ${
+                                                    autoNextPauseState
+                                                        ? 'bg-amber-400/80 shadow-[0_0_8px_rgba(251,191,36,0.7)]'
+                                                        : 'bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.9)]'
+                                                }`}
+                                                style={{ width: `${autoNextWindow > 0 ? Math.max(0, Math.min(100, (autoNextCountdown / autoNextWindow) * 100)) : 0}%` }}
                                             />
                                         </div>
                                     </div>

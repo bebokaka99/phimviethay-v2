@@ -73,6 +73,8 @@ const WatchPartyPlayer = ({
 
     const [showAutoNext, setShowAutoNext] = useState(false);
     const [nextCount, setNextCount] = useState(0);
+    const [autoNextWindow, setAutoNextWindow] = useState(90);
+    const [autoNextPauseState, setAutoNextPauseState] = useState(null); // null | 'paused' | 'buffering'
     const [showSmartSkip, setShowSmartSkip] = useState(false);
     const [user] = useState(() => getCurrentUser());
     const introDataRef = useRef(null);
@@ -96,6 +98,9 @@ const WatchPartyPlayer = ({
         queueMicrotask(() => {
             setShowSmartSkip(false);
             setShowAutoNext(false);
+            setNextCount(0);
+            setAutoNextWindow(90);
+            setAutoNextPauseState(null);
         });
         if (movieSlug && currentEp?.slug) {
             getEpisodeIntelligence(movieSlug, currentEp.slug).then((data) => {
@@ -104,9 +109,9 @@ const WatchPartyPlayer = ({
         }
     }, [movieSlug, currentEp]);
 
-    const checkTimeUpdate = (art) => {
-        const currentTime = art.currentTime;
-        const duration = art.duration;
+    const checkTimeUpdate = (art, stateOverride) => {
+        const currentTime = art.currentTime || 0;
+        const duration = art.duration || 0;
         const intro = introDataRef.current;
         let shouldShowSkip = false;
         if (intro && intro.intro_end && !isIntroDismissed.current) {
@@ -114,18 +119,33 @@ const WatchPartyPlayer = ({
         }
         setShowSmartSkip((prev) => (prev !== shouldShowSkip ? shouldShowSkip : prev));
 
-        if (isAutoNextDismissed.current || !hasNextEp) {
+        if (isAutoNextDismissed.current || !hasNextEp || !Number.isFinite(duration) || duration <= 0) {
             setShowAutoNext(false);
+            setAutoNextPauseState(null);
             return;
         }
-        const isEnding = Boolean(intro && intro.credits_start && currentTime >= intro.credits_start);
+        const creditsStart = intro?.credits_start || (duration > 105 ? duration - 90 : null);
+        const isEnding = Boolean(creditsStart !== null && currentTime >= creditsStart);
         if (isEnding) {
+            const windowSec = Math.max(1, Math.round(duration - creditsStart));
+            const rawRemaining = Math.max(0, duration - currentTime);
+            const remaining = Math.max(0, Math.ceil(rawRemaining));
+            const video = art.video;
+            const isPaused = stateOverride === 'paused' || Boolean(video?.paused);
+            const isBuffering = stateOverride === 'buffering' || (!isPaused && video && video.readyState < 3 && !video.ended);
+            const pauseReason = isPaused ? 'paused' : (isBuffering ? 'buffering' : null);
+
+            setAutoNextWindow(windowSec);
             setShowAutoNext(true);
-            const remaining = Math.ceil(duration - currentTime);
-            setNextCount(remaining > 0 ? remaining : 0);
-            if (remaining <= 1 && onNextEpRef.current && !isGuestRef.current) onNextEpRef.current();
+            setNextCount(remaining);
+            setAutoNextPauseState(pauseReason);
+
+            if (!pauseReason && (rawRemaining <= 0.5 || video?.ended) && onNextEpRef.current && !isGuestRef.current) {
+                onNextEpRef.current();
+            }
         } else {
             setShowAutoNext(false);
+            setAutoNextPauseState(null);
         }
     };
 
@@ -334,10 +354,20 @@ const WatchPartyPlayer = ({
             if (isGuestRef.current && isHostPausedRef.current) {
                 art.pause();
                 art.notice.show = 'Chủ phòng đang tạm dừng phim!';
+                return;
             }
+            checkTimeUpdate(art, 'playing');
         });
+        art.on('pause', () => checkTimeUpdate(art, 'paused'));
+        art.on('video:waiting', () => checkTimeUpdate(art, 'buffering'));
+        art.on('video:playing', () => checkTimeUpdate(art, 'playing'));
         art.on('video:timeupdate', () => checkTimeUpdate(art));
         art.on('seeked', () => checkTimeUpdate(art));
+        art.on('video:ended', () => {
+            if (!isAutoNextDismissed.current && hasNextEp && onNextEpRef.current && !isGuestRef.current) {
+                onNextEpRef.current();
+            }
+        });
 
         art.on('ready', () => {
             if (startTime > 0) {
@@ -504,7 +534,15 @@ const WatchPartyPlayer = ({
                                 <FaStepForward size={13} className="ml-0.5" />
                             </div>
                             <div className="flex-1 min-w-0">
-                                <div className="text-[10px] text-white/60 font-black tracking-widest uppercase">Tập sau trong {nextCount}s</div>
+                                <div className="text-[10px] text-white/60 font-black tracking-widest uppercase">
+                                    {autoNextPauseState === 'paused' ? (
+                                        <span className="text-amber-400">Tạm dừng · còn {nextCount}s</span>
+                                    ) : autoNextPauseState === 'buffering' ? (
+                                        <span className="text-amber-400">Đang tải · còn {nextCount}s</span>
+                                    ) : (
+                                        <>Tập sau trong {nextCount}s</>
+                                    )}
+                                </div>
                                 <div className="text-xs sm:text-sm text-white font-bold truncate">Tập tiếp theo</div>
                             </div>
                             {!isGuest && (
@@ -513,6 +551,7 @@ const WatchPartyPlayer = ({
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         setShowAutoNext(false);
+                                        setAutoNextPauseState(null);
                                         isAutoNextDismissed.current = true;
                                     }}
                                     className="p-1.5 text-white/40 hover:text-white cursor-pointer"
@@ -522,7 +561,10 @@ const WatchPartyPlayer = ({
                             )}
                         </div>
                         <div className="h-[2px] bg-white/10 w-full">
-                            <div className="h-full bg-[var(--accent)] w-full transition-all duration-300" />
+                            <div
+                                className={`h-full transition-[width] duration-300 ${autoNextPauseState ? 'bg-amber-400/80' : 'bg-[var(--accent)]'}`}
+                                style={{ width: `${autoNextWindow > 0 ? Math.max(0, Math.min(100, (nextCount / autoNextWindow) * 100)) : 0}%` }}
+                            />
                         </div>
                     </div>
                 </div>

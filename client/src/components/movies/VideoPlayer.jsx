@@ -33,6 +33,8 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
     const [resumeTime, setResumeTime] = useState(0);
     const [showAutoNext, setShowAutoNext] = useState(false);
     const [nextCount, setNextCount] = useState(0);
+    const [autoNextWindow, setAutoNextWindow] = useState(90);
+    const [autoNextPauseState, setAutoNextPauseState] = useState(null);
     const [showSmartSkip, setShowSmartSkip] = useState(false);
     
     const introDataRef = useRef(null);
@@ -48,13 +50,57 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
     // 1. Fetch Intro Data
     useEffect(() => {
         introDataRef.current = null;
-        setShowSmartSkip(false); setShowAutoNext(false);
         isAutoNextDismissed.current = false; isIntroDismissed.current = false;
+        queueMicrotask(() => {
+            setShowSmartSkip(false);
+            setShowAutoNext(false);
+            setNextCount(0);
+            setAutoNextWindow(90);
+            setAutoNextPauseState(null);
+        });
 
         if (movieSlug && currentEp?.slug) {
             getEpisodeIntelligence(movieSlug, currentEp.slug).then(data => { if (data) introDataRef.current = data; });
         }
     }, [movieSlug, currentEp]);
+
+    const checkTimeUpdate = (art, stateOverride) => {
+        const currentTime = art.currentTime || 0;
+        const duration = art.duration || 0;
+        const intro = introDataRef.current;
+
+        let shouldShowSkip = false;
+        if (intro && intro.intro_end && !isIntroDismissed.current) {
+            if (currentTime >= intro.intro_start && currentTime < intro.intro_end) shouldShowSkip = true;
+        }
+        setShowSmartSkip(prev => prev !== shouldShowSkip ? shouldShowSkip : prev);
+
+        if (isAutoNextDismissed.current || !hasNextEp || !Number.isFinite(duration) || duration <= 0) {
+            setShowAutoNext(false);
+            setAutoNextPauseState(null);
+            return;
+        }
+
+        const creditsStart = intro?.credits_start || (duration > 105 ? duration - 90 : null);
+        if (creditsStart !== null && currentTime >= creditsStart) {
+            const windowSec = Math.max(1, Math.round(duration - creditsStart));
+            const rawRemaining = Math.max(0, duration - currentTime);
+            const remaining = Math.max(0, Math.ceil(rawRemaining));
+            const video = art.video;
+            const isPaused = stateOverride === 'paused' || Boolean(video?.paused);
+            const isBuffering = stateOverride === 'buffering' || (!isPaused && video && video.readyState < 3 && !video.ended);
+            const pauseReason = isPaused ? 'paused' : (isBuffering ? 'buffering' : null);
+
+            setAutoNextWindow(windowSec);
+            setShowAutoNext(true);
+            setNextCount(remaining);
+            setAutoNextPauseState(pauseReason);
+            if (!pauseReason && (rawRemaining <= 0.5 || video?.ended) && onNextEpRef.current) onNextEpRef.current();
+        } else {
+            setShowAutoNext(false);
+            setAutoNextPauseState(null);
+        }
+    };
 
     // 2. God Mode Shortcuts (Chỉ chạy khi là Admin/Super Admin)
     useEffect(() => {
@@ -103,25 +149,6 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
     const getSafeStorageKey = () => (movieSlug && currentEp?.slug) ? `art_time_v6_${movieSlug}_${currentEp.slug}` : null;
     const handleManualNext = (e) => { if (e) e.stopPropagation(); if (hasNextEp && onNextEpRef.current) onNextEpRef.current(); };
 
-    const checkTimeUpdate = (art) => {
-        const currentTime = art.currentTime; const duration = art.duration; const intro = introDataRef.current;
-        
-        let shouldShowSkip = false;
-        if (intro && intro.intro_end && !isIntroDismissed.current) { 
-            if (currentTime >= intro.intro_start && currentTime < intro.intro_end) shouldShowSkip = true; 
-        }
-        setShowSmartSkip(prev => prev !== shouldShowSkip ? shouldShowSkip : prev);
-
-        if (isAutoNextDismissed.current || !hasNextEp) { setShowAutoNext(false); return; }
-        
-        if (intro && intro.credits_start && currentTime >= intro.credits_start) {
-            setShowAutoNext(true);
-            const remaining = Math.ceil(duration - currentTime);
-            setNextCount(remaining > 0 ? remaining : 0);
-            if (remaining <= 1 && onNextEpRef.current) onNextEpRef.current();
-        } else { setShowAutoNext(false); }
-    };
-
     useEffect(() => {
         const art = new Artplayer({
             ...option, container: artRef.current, url: option.url,
@@ -163,10 +190,17 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
 
         art.on('video:timeupdate', () => {
             const key = getSafeStorageKey();
-            if (key && art.currentTime > 10 && (art.currentTime / art.duration) < 0.98) localStorage.setItem(key, art.currentTime);
+            if (key && art.currentTime > 10 && art.duration > 0 && (art.currentTime / art.duration) < 0.98) localStorage.setItem(key, art.currentTime);
             checkTimeUpdate(art);
         });
+        art.on('pause', () => checkTimeUpdate(art, 'paused'));
+        art.on('play', () => checkTimeUpdate(art, 'playing'));
+        art.on('video:waiting', () => checkTimeUpdate(art, 'buffering'));
+        art.on('video:playing', () => checkTimeUpdate(art, 'playing'));
         art.on('seeked', () => checkTimeUpdate(art));
+        art.on('video:ended', () => {
+            if (!isAutoNextDismissed.current && hasNextEp && onNextEpRef.current) onNextEpRef.current();
+        });
         
         art.on('ready', () => {
             if (switchTimeRef.current > 0) { art.currentTime = switchTimeRef.current; art.play(); switchTimeRef.current = 0; return; }
@@ -228,8 +262,7 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
         });
     }, [episodes, currentServerIndex, currentEp]);
 
-    const endingDuration = (playerRef.current?.duration || 0) - (introDataRef.current?.credits_start || ((playerRef.current?.duration || 0) - 90));
-    const progressWidth = endingDuration > 0 ? (nextCount / endingDuration) * 100 : 0;
+    const progressWidth = autoNextWindow > 0 ? (nextCount / autoNextWindow) * 100 : 0;
 
     return (
         <div className="relative group overflow-hidden w-full h-full" style={style}>
@@ -240,7 +273,7 @@ const VideoPlayer = ({ movieSlug, option, style, episodes, servers, currentEp, o
             {showSmartSkip && (<div onClick={handleSmartSkip} className="absolute bottom-24 right-4 z-[160] w-64 cursor-pointer group/skip animate-in pointer-events-auto"><div className="bg-black/60 backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-300 group-hover/skip:bg-black/80 group-hover/skip:border-red-500/50"><div className="p-3 flex items-center gap-3"><div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white group-hover/skip:bg-red-600 group-hover/skip:text-white transition-colors duration-300"><FaForward size={14} className="ml-0.5" /></div><div className="flex-1 min-w-0 flex flex-col justify-center"><div className="text-[10px] text-white/50 font-black tracking-widest uppercase mb-0.5 group-hover/skip:text-red-400 transition-colors">Giới thiệu</div><div className="text-sm text-white font-bold leading-none">Bỏ qua ngay</div></div><div onClick={(e) => { e.stopPropagation(); setShowSmartSkip(false); isIntroDismissed.current = true; }} className="p-2 text-white/30 hover:text-white transition-colors"><FaTimes size={12} /></div></div><div className="h-[2px] bg-white/5 w-full"><div className="h-full bg-red-600 w-full opacity-50"></div></div></div></div>)}
             
             {/* Vị trí hiển thị nút Auto Next */}
-            {showAutoNext && (<div onClick={handleManualNext} className="absolute bottom-24 right-4 z-[160] w-64 cursor-pointer group/next animate-in pointer-events-auto"><div className="bg-black/60 backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-300 group-hover/next:bg-black/80 group-hover/next:border-red-500/50"><div className="p-3 flex items-center gap-3"><div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white group-hover/next:bg-red-600 group-hover/next:text-white transition-colors duration-300"><FaStepForward size={14} className="ml-0.5" /></div><div className="flex-1 min-w-0 flex flex-col justify-center"><div className="text-[10px] text-white/50 font-black tracking-widest uppercase mb-0.5 group-hover/next:text-red-400 transition-colors">Tập sau trong {nextCount}s</div><div className="text-sm text-white font-bold leading-none truncate">Tập tiếp theo</div></div><button onClick={(e) => { e.stopPropagation(); setShowAutoNext(false); isAutoNextDismissed.current = true; }} className="p-2 text-white/30 hover:text-white transition-colors"><FaTimes size={12} /></button></div><div className="h-[2px] bg-white/5 w-full"><div className="h-full bg-red-600 transition-all duration-300 ease-linear" style={{ width: `${progressWidth}%` }}></div></div></div></div>)}
+            {showAutoNext && (<div onClick={handleManualNext} className="absolute bottom-24 right-4 z-[160] w-64 cursor-pointer group/next animate-in pointer-events-auto"><div className="bg-black/60 backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-300 group-hover/next:bg-black/80 group-hover/next:border-red-500/50"><div className="p-3 flex items-center gap-3"><div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white group-hover/next:bg-red-600 group-hover/next:text-white transition-colors duration-300"><FaStepForward size={14} className="ml-0.5" /></div><div className="flex-1 min-w-0 flex flex-col justify-center"><div className="text-[10px] text-white/50 font-black tracking-widest uppercase mb-0.5 group-hover/next:text-red-400 transition-colors">{autoNextPauseState === 'paused' ? <span className="text-amber-400">Tạm dừng · còn {nextCount}s</span> : autoNextPauseState === 'buffering' ? <span className="text-amber-400">Đang tải · còn {nextCount}s</span> : <>Tập sau trong {nextCount}s</>}</div><div className="text-sm text-white font-bold leading-none truncate">Tập tiếp theo</div></div><button onClick={(e) => { e.stopPropagation(); setShowAutoNext(false); setAutoNextPauseState(null); isAutoNextDismissed.current = true; }} className="p-2 text-white/30 hover:text-white transition-colors"><FaTimes size={12} /></button></div><div className="h-[2px] bg-white/5 w-full"><div className={`h-full transition-[width] duration-300 ease-linear ${autoNextPauseState ? 'bg-amber-400/80' : 'bg-red-600'}`} style={{ width: `${Math.max(0, Math.min(100, progressWidth))}%` }}></div></div></div></div>)}
 
             {/* Vị trí hiển thị God Mode Info */}
             {isAdmin && (
