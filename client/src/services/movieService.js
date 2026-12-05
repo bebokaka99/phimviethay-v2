@@ -889,7 +889,7 @@ export const getMovieDetail = async (slug) => {
             movieObj = sanitizeMovie(vData.movie);
             if (!movieObj.tmdb) movieObj.tmdb = { vote_average: 0, vote_count: 0 };
 
-            // Server từ Vsmov
+            // Server từ Vsmov (lọc bỏ server rỗng không có tập phát)
             episodes = (vData.episodes || []).map((sv) => ({
                 server_name: typeof sv.server_name === 'string'
                     ? sv.server_name.replace(/\s+/g, ' ').trim()
@@ -900,7 +900,7 @@ export const getMovieDetail = async (slug) => {
                     is_nguonc: false,
                     source: 'vsmov',
                 }))),
-            }));
+            })).filter((sv) => sv.server_data.length > 0);
 
             // Bổ sung các server dự phòng từ Nguồn C (bao gồm cả server Lồng Tiếng nếu có)
             if (nMovie?.episodes && Array.isArray(nMovie.episodes)) {

@@ -659,11 +659,7 @@ const WatchMovie = () => {
     const [movie, setMovie] = useState(null);
     const [episodes, setEpisodes] = useState([]);
     const [currentEpisode, setCurrentEpisode] = useState(null);
-    const [currentServer, setCurrentServer] = useState(() => {
-        try { return parseInt(localStorage.getItem('preferred_server')) || 0; } catch (e) { return 0; }
-    });
-
-    useEffect(() => { localStorage.setItem('preferred_server', currentServer); }, [currentServer]);
+    const [currentServer, setCurrentServer] = useState(0);
 
     const [casts, setCasts] = useState([]);
     const [relatedMovies, setRelatedMovies] = useState([]);
@@ -822,13 +818,21 @@ const WatchMovie = () => {
                 const data = await getMovieDetail(slug);
                 if (data?.status && data?.movie) {
                     setMovie(data.movie);
-                    setEpisodes(data.episodes || []);
+                    const epList = Array.isArray(data.episodes) ? data.episodes : [];
+                    setEpisodes(epList);
 
-                    // Server check logic
-                    const validServerIndex = (data.episodes && data.episodes[currentServer]) ? currentServer : 0;
-                    if (validServerIndex !== currentServer) setCurrentServer(0);
+                    // Luôn ưu tiên nguồn chính (Vsmov / is_nguonc === false) khi mở phim mới; chỉ dùng Nguồn C nếu nguồn chính không có tập
+                    const primaryIdx = epList.findIndex((sv) =>
+                        Array.isArray(sv?.server_data) &&
+                        sv.server_data.length > 0 &&
+                        !sv.server_data[0]?.is_nguonc
+                    );
+                    const fallbackIdx = epList.findIndex((sv) => Array.isArray(sv?.server_data) && sv.server_data.length > 0);
+                    const defaultServerIndex = primaryIdx !== -1 ? primaryIdx : (fallbackIdx !== -1 ? fallbackIdx : 0);
+                    setCurrentServer(defaultServerIndex);
+                    try { localStorage.removeItem('preferred_server'); } catch { /* bỏ qua nếu storage bị chặn */ }
 
-                    const serverData = data.episodes?.[validServerIndex]?.server_data || [];
+                    const serverData = epList[defaultServerIndex]?.server_data || [];
                     if (serverData.length > 0) {
                         let foundEp = serverData.find(e => e.slug === currentEpSlug);
                         if (!foundEp) foundEp = serverData[0];
