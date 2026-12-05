@@ -941,6 +941,7 @@ const WatchMovie = () => {
                 const p = window.jwplayer && window.jwplayer('player');
                 if (p && typeof p.remove === 'function') p.remove();
             } catch (e) { }
+            if (window.jQuery) window.jQuery(document).off('.bcOrigin');
             if (brandTimerRef.current) { clearInterval(brandTimerRef.current); brandTimerRef.current = null; }
             if (dropupTimerRef.current) { clearInterval(dropupTimerRef.current); dropupTimerRef.current = null; }
             if (menuFixCleanupRef.current) { menuFixCleanupRef.current(); menuFixCleanupRef.current = null; }
@@ -1201,7 +1202,12 @@ const WatchMovie = () => {
                     // `$` vẫn resolve qua window như script thường. (Không CSP
                     // nào chặn eval: index.html và server đều không đặt
                     // Content-Security-Policy.)
-                    new Function(originText)();
+                    if (window.jQuery) window.jQuery(document).off('.bcOrigin');
+                    const namespacedOriginText = originText.replace(/\$\(document\)\.on\(\s*'([^']+)'/g, (_, evts) => {
+                        const ns = evts.split(/\s+/).map((ev) => (ev.includes('.') ? ev : `${ev}.bcOrigin`)).join(' ');
+                        return `$(document).on('${ns}'`;
+                    });
+                    new Function(namespacedOriginText)();
                     originExecutedRef.current = true;
                     const p = window.jwplayer('player');
                     p.on('ready', () => { jwReadyRef.current = true; });
